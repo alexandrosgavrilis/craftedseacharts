@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Crafted Sea Charts: nautical charts for Minecraft worlds</title>
+<meta name="description" content="Turn a Minecraft Java save into a nautical chart with measured depths, lights, buoys, sector lights and a course plotter. Runs entirely in your browser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffdf5,#1b2126);--ink:light-dark(#1c2226,#eef1ee);--soft:light-dark(#f4e9bd,#2f3a41);--mute:light-dark(#59605f,#b3bdbf);--mag:light-dark(#a5127a,#f07ac9);--line:light-dark(#d8cb92,#46545c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Source Sans 3",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:340px minmax(0,1fr)}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select,input:not([type=range]):not([type=checkbox]),textarea{min-height:44px;border:1.5px solid var(--ink);border-radius:3px;background:var(--bg);padding:6px 10px}
+button{cursor:pointer;font-weight:600}button:hover{background:var(--soft)}
+button[aria-pressed=true],button.main{background:var(--mag);border-color:var(--mag);color:light-dark(#fff,#1b2126)}
+:focus-visible{outline:3px solid #2577d1;outline-offset:2px}
+@media (max-width:760px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:56vh minmax(0,1fr)}#map{order:-1}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#side{overflow-y:auto}header{background:var(--soft);padding:14px 18px;border-bottom:2px solid var(--ink)}
+h1{font-size:32px;line-height:1.05;margin:0 0 6px}header p{margin:0;font-size:15px}
+section{padding:14px 18px;border-bottom:1px solid var(--line)}h2{font-size:17px;margin:0 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 90px}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+label.f{display:block;font-size:14px;color:var(--mute);margin-top:8px}label.f input,label.f select,label.f textarea{display:block;width:100%;color:var(--ink);font-size:16px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:20px;height:20px;accent-color:var(--mag)}
+#pal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#pal button{display:flex;gap:8px;align-items:center;text-align:left;font-size:14px;line-height:1.15;padding:4px 8px}#pal canvas{flex:none;width:28px;height:28px;background:#dceefa;border-radius:3px}
+#edit{background:var(--soft)}#checks{margin:0;padding:0;list-style:none}#checks button{width:100%;text-align:left;font-weight:400;font-size:15px;margin-top:6px}
+#auto label{display:flex;gap:10px;align-items:center;min-height:40px}#auto input{width:20px;height:20px;accent-color:var(--mag);flex:none}#auto canvas{width:32px;height:32px;background:#dceefa;border-radius:3px;flex:none}#stops .st{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1fr) 58px;gap:6px;align-items:center;margin-top:6px;font-size:15px}#stops .st button{padding:6px 4px}#stops input{padding:6px}#lkey table{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}#lkey td{padding:3px 6px 3px 0;border-bottom:1px solid var(--line);vertical-align:top}#lkey td:first-child{white-space:nowrap}#e_light[aria-invalid=true]{border-color:light-dark(#b3261e,#ff9c90)}#plan table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}#plan th{text-align:left;font-weight:600;color:var(--mute)}#plan th,#plan td{padding:5px 4px;border-bottom:1px solid var(--line);vertical-align:top}#plan td{font-variant-numeric:tabular-nums}#plan tr.w td{color:var(--mag)}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:"";flex:none;width:9px;height:9px;border:solid var(--mag);border-width:0 2.5px 2.5px 0;transform:rotate(45deg);margin:-4px 4px 0 0}details[open]>summary::after{transform:rotate(225deg);margin-top:5px}
+.sec>summary{font-size:17px;font-weight:700}section:has(>.sec){padding-block:4px}.sec[open]{padding-bottom:12px}#chkn{color:var(--mag)}#course details details{border-top:1px solid var(--line)}
+#foot{position:sticky;bottom:0;background:var(--bg);border-top:2px solid var(--ink);padding:10px 18px}#foot .note{margin:0 0 8px}
+.sct{border:1.5px solid var(--line);border-radius:3px;background:var(--bg);padding:8px 10px;margin-top:8px}.sct .hd{display:flex;align-items:center;gap:8px;font-weight:600}.sct .hd i{width:14px;height:14px;border-radius:50%;border:1px solid var(--ink)}.sct .hd button{margin-left:auto;padding:4px 10px;font-size:14px}.three{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:0 8px}.sct label.f{margin-top:4px}
+</style>
+<aside id="side">
+<header><h1>Crafted Sea Charts</h1><p id="status">Nautical charts with real depths, for Minecraft Java worlds.</p></header>
+<section><details class="sec" id="d_world" open><summary><span>World</span></summary>
+<div class="row"><button class="main" id="pickDir">Open world folder</button><button id="pickZip">Open .zip</button></div>
+<input type="file" id="dir" webkitdirectory hidden><input type="file" id="zip" accept=".zip" hidden>
+<p class="note" id="loadnote">Read in this browser, never uploaded. Use a downloaded copy.</p>
+</details></section>
+<section id="edit" hidden><h2 id="ename"></h2><div id="eform"></div>
+<div class="row" style="margin-top:10px"><button id="edup">Duplicate</button><button id="edel">Delete</button><button id="edone">Done</button></div></section>
+<section><details class="sec" id="d_add" open><summary><span>Add a mark</span></summary><div id="pal"></div>
+<p class="note" id="palnote">Choose one, then click the chart. Drag marks to move them, or type exact X and Z.</p>
+</details></section>
+<section><details class="sec" id="d_auto"><summary><span>Automatic symbols</span></summary><div id="auto"></div>
+<label class="chk"><input type="checkbox" id="f_guess">Also predict them in unexplored water</label>
+<p class="note">In explored areas these come from the records in your save. Predicted ones come from the seed, are paler and are marked PA (position approximate).</p></details></section>
+<section id="course"><details class="sec" id="d_course"><summary><span>Plot a course</span></summary>
+<details id="d_ship"><summary><span id="shipsum">Ship</span></summary><div class="two" id="ship"></div></details>
+<details id="d_copt"><summary><span>What to avoid</span></summary><label class="chk"><input type="checkbox" id="sHaz">Show water too shallow for this ship</label>
+<label class="chk"><input type="checkbox" id="sNew">Allow unexplored water (predicted depths)</label>
+<label class="chk"><input type="checkbox" id="sIce">Keep out of unexplored frozen ocean (icebergs)</label>
+<label class="chk"><input type="checkbox" id="sAvoid">Keep clear of ocean monuments</label></details>
+<div id="stops"></div>
+<div class="row" style="margin-top:8px"><button id="addStop">Add a stop</button><button id="flip">Reverse</button><button id="wipe">Clear course</button></div>
+<button id="plot" class="main" style="width:100%;margin-top:8px">Plot course</button>
+<p class="note" id="cnote" aria-live="polite">Pick a start and a destination on the chart, or type coordinates.</p>
+<div id="plan"></div></details></section>
+<section><details class="sec" id="d_night"><summary><span>Test the lights<span id="chkn"></span></span></summary>
+<button id="night" aria-pressed="false" style="width:100%">Switch to night</button>
+<p class="note">Every light flashes with its own rhythm. Point anywhere on the water to see which lights show there, and in which colour.</p>
+<ul id="checks"></ul></details></section>
+<section><details class="sec" id="d_chart"><summary><span>Title, display and export</span></summary>
+<label class="f">Title<input id="t1"></label><label class="f">Lines below<textarea id="t2" rows="4"></textarea></label>
+<div class="two"><label class="f">Title position<select id="tpos"><option value="tr">Top right</option><option value="tl">Top left</option><option value="br">Bottom right</option><option value="bl">Bottom left</option><option value="">Hidden</option></select></label>
+<label class="f">Depth colours<select id="tint"><option value="deep">Deeper is darker</option><option value="adm">Shallow is darker</option></select></label>
+<label class="f">Contours at (m)<input id="cont"></label><label class="f">Sea level Y<input id="sea" type="number"></label></div>
+<label class="f">Label and symbol size: <span id="lsv">100</span>%<input type="range" id="ls" min="50" max="250" step="5" style="accent-color:var(--mag);min-height:36px"></label>
+<label class="chk"><input type="checkbox" id="sSnd">Soundings</label><label class="chk"><input type="checkbox" id="sGrid">Coordinate grid</label><label class="chk"><input type="checkbox" id="sLbl">Light descriptions</label><label class="chk"><input type="checkbox" id="sPre">Predicted seabed where nothing is generated</label>
+<div class="row" style="margin-top:8px"><button id="save">Save as PNG</button></div><p class="note" id="savenote">Saves the view exactly as framed, at three times the size.</p></details></section>
+<section><details class="sec" id="d_text"><summary><span>Copy or paste all marks</span></summary><textarea id="json" rows="5" style="width:100%" aria-label="Marks as text"></textarea><div class="row" style="margin-top:8px"><button id="jcopy">Copy</button><button id="jload">Replace with this text</button></div></details></section>
+<section><p class="note" style="margin:0">For your game world only, not for real navigation. <a href="credits.txt">Credits and licences</a>, <a href="https://github.com/alexandrosgavrilis/craftedseacharts">source code</a>.<br><b>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</b></p></section>
+<div id="foot"><p class="note" id="tnote" aria-live="polite" hidden></p><div class="row" id="tools"><button id="undo">Undo</button><button id="clear">Clear all</button></div>
+<div id="sure" role="alertdialog" aria-labelledby="suret" hidden><p id="suret" style="margin:0 0 8px;font-weight:600"></p><div class="row"><button id="sureY" class="main">Clear everything</button><button id="sureN">Cancel</button></div></div></div>
+</aside>
+<style>
+#map{position:relative;overflow:hidden;background:#eceadf;touch-action:none}#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ctl{position:absolute;right:46px;bottom:46px;display:grid;gap:6px}.ctl button{min-width:44px;background:#fffdf5;color:#1c2226}
+#go{position:absolute;left:46px;top:46px;display:flex;gap:6px}#go>*{background:#fffdf5!important;color:#1c2226!important}#go input{width:84px}
+#info{position:absolute;left:46px;bottom:46px;max-width:min(380px,calc(100% - 160px));background:#fffdf5;color:#1c2226;border:1.5px solid #1c2226;border-radius:3px;padding:6px 10px;font-size:15px;pointer-events:none}#info:empty{display:none}#info b{display:block}
+#prog{position:absolute;left:0;top:0;height:5px;background:#a5127a;width:0}
+#empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,calc(100% - 110px));display:grid;gap:8px;background:#fffdf5;color:#1c2226;border:2px solid #1c2226;padding:18px;text-align:center}#empty p{margin:0}#empty>p:first-child{font-size:21px;font-weight:700;line-height:1.2}#empty button:not(.main){background:#fffdf5}
+#drop{position:absolute;inset:0;display:grid;place-items:center;background:#a5127add;color:#fff;font-weight:700;font-size:22px}
+</style>
+<main id="map"><canvas id="cv" tabindex="0" aria-label="Nautical chart. Drag to move, scroll or pinch to zoom, arrow keys and plus or minus also work."></canvas>
+<form id="go"><input id="gx" inputmode="numeric" placeholder="X" aria-label="Go to X"><input id="gz" inputmode="numeric" placeholder="Z" aria-label="Go to Z"><button>Go</button></form>
+<div class="ctl"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="fit">Fit</button></div>
+<div id="empty" hidden><p>Open a Minecraft Java world to draw its chart</p><button class="main" id="pickDir2">Open world folder</button><button id="pickZip2">Open .zip</button><p class="note" style="color:#59605f">Your saves are in <b>.minecraft/saves</b>. For a server, download the world first. Nothing is uploaded.</p></div><div id="info"></div><div id="prog"></div><div id="drop" hidden>Drop your world folder or .zip</div></main>
+<script>
+{
+const $ = i => document.getElementById(i), cv = $('cv');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const COL = { R: '#d3203f', G: '#17894a', Y: '#f2a71b', W: '#c2189a' }, ARC = { R: '#e02030', G: '#17a050', Y: '#f2a71b', W: '#e6cf00' }, LAMP = { R: [255, 60, 60], G: [60, 255, 130], Y: [255, 190, 60], W: [255, 250, 225] };
+const CN = { R: 'red', G: 'green', Y: 'yellow', W: 'white' };
+// ---- marks
+const KINDS = { light: 'Light', house: 'Lighthouse', port: 'Port buoy (red)', stbd: 'Starboard buoy (green)', north: 'North cardinal', east: 'East cardinal', south: 'South cardinal', west: 'West cardinal', danger: 'Isolated danger', safe: 'Safe water', special: 'Special mark', bridge: 'Bridge', anchor: 'Anchorage', rock: 'Rock or wreck', line: 'Bearing line', text: 'Text', rose: 'Compass rose' };
+const LIT = new Set(['light', 'house', 'port', 'stbd', 'north', 'east', 'south', 'west', 'danger', 'safe', 'special']);
+const DEF = () => ({ v: 4, marks: [], t1: '', t2: 'NAUTICAL CHART\nSOUNDINGS IN METRES (BLOCKS)', tpos: 'tr', tint: 'deep', cont: '2, 5, 10, 20, 30', ls: 1, sea: 62, snd: true, grid: true, lbl: true, pre: true, haz: false, fresh: true, avoid: true, ice: true, feat: { wreck: true, ruin: true, monument: true, whirl: false, bed: true, treasure: false, guess: true }, ship: { draft: 3, ukc: 1, beam: 9, len: 30, air: 25, gap: 3, extra: 3 }, stops: [null, null], route: null });
+let S = DEF(), sel = null, tool = null, hist = [], regions = new Map(), pred = new Map(), info = {}, P = null, cam = { x: 0, z: 0, s: 1 }, W = 0, H = 0, D = 1, night = false, mouse = null;
+
+// ---- workers
+const pool = [], jobs = [], calls = new Map(); let jid = 0;
+for (let i = 0; i < Math.max(2, Math.min(5, (navigator.hardwareConcurrency || 3) - 1)); i++) { const w = new Worker('worker.js'); pool.push(w); w.onmessage = e => { const c = calls.get(e.data.id); calls.delete(e.data.id); w.busy = 0; pump(); e.data.err ? c.no(new Error(e.data.err)) : c.ok(e.data.r); }; w.onerror = e => { e.preventDefault(); $('status').textContent = 'The chart reader could not start in this browser.'; }; }
+function pump() { for (const w of pool) if (!w.busy && jobs.length) { const j = jobs.shift(); w.busy = 1; calls.set(j.m.id, j); w.postMessage(j.m); } }
+const run = m => new Promise((ok, no) => { m.id = ++jid; jobs.push({ m, ok, no }); pump(); });
+
+// ---- base layer: classes and depths resampled to a grid, smoothed, then shaded per pixel
+const at = (x, z) => { const r = regions.get((x >> 9) + ',' + (z >> 9)); return r ? [r, (z & 511) * 512 + (x & 511)] : null; };
+const LAND = { 1: [247, 238, 196], 4: [214, 178, 122], 8: [243, 220, 135], 10: [222, 214, 190], 11: [246, 248, 248], 12: [250, 243, 212], 13: [120, 120, 120] };
+const BLD = { 5: [184, 130, 76], 6: [193, 196, 199], 7: [92, 95, 99], 15: [205, 190, 170] };
+const TINT = { deep: [[240, 248, 253], [222, 239, 250], [196, 224, 243], [166, 206, 234], [138, 187, 222], [112, 168, 210]], adm: [[134, 190, 226], [178, 214, 238], [214, 234, 247], [238, 246, 252], [255, 255, 255], [255, 255, 255]] };
+function blur(a, nx, nz, n) { const b = new Float32Array(a.length); while (n--) { for (let j = 0; j < nz; j++) for (let i = 0, o = j * nx; i < nx; i++, o++) b[o] = (a[i ? o - 1 : o] + 2 * a[o] + a[i < nx - 1 ? o + 1 : o]) / 4; for (let j = 0; j < nz; j++) for (let i = 0, o = j * nx; i < nx; i++, o++) a[o] = (b[j ? o - nx : o] + 2 * b[o] + b[j < nz - 1 ? o + nx : o]) / 4; } return a; }
+const levels = () => S.cont.split(/[^\d.]+/).map(Number).filter(v => v > 0).sort((a, b) => a - b).slice(0, 5);
+function base(c, w, h, q) {                  // returns a canvas of w x h css px at q px each
+  const step = Math.max(1, Math.ceil(.7 / c.s)), x0 = Math.floor((c.x - w / 2 / c.s) / step - 4) * step, z0 = Math.floor((c.z - h / 2 / c.s) / step - 4) * step, nx = Math.ceil(w / c.s / step) + 9, nz = Math.ceil(h / c.s / step) + 9, N = nx * nz;
+  const cls = new Uint8Array(N), dep = new Uint8Array(N), pr = new Uint8Array(N), wat = new Float32Array(N), dp = new Float32Array(N), tr = new Float32Array(N), pa = new Float32Array(N);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * step, z = z0 + j * step, o = j * nx + i, a = at(x, z); let k = 0, d = 0;
+    if (a && (k = a[0].cls[a[1]])) d = a[0].dep[a[1]];
+    else if (S.pre) { const p = pred.get((x >> 9) + ',' + (z >> 9)); if (p && p.dep) { d = p.dep[((z & 511) >> 2) * 128 + ((x & 511) >> 2)]; k = d ? 14 : 1; pr[o] = 1; } }
+    cls[o] = k; dep[o] = d; if (d) { wat[o] = 1; dp[o] = d; } if (k === 2 || k === 3) tr[o] = 1; if (k === 4) pa[o] = 1;
+  }
+  blur(wat, nx, nz, step > 2 ? 1 : 2); blur(dp, nx, nz, step > 2 ? 2 : 5); blur(tr, nx, nz, 1); blur(pa, nx, nz, 1);
+  const pw = Math.round(w * q), ph = Math.round(h * q), im = new ImageData(pw, ph), px = im.data, cp = 1 / (c.s * q * step), lv = levels(), T = TINT[S.tint] || TINT.deep, lw = .75 * q, zoomed = cp < .8;
+  for (let Y = 0, o = 0; Y < ph; Y++) { const v = ((c.z + (Y / q - h / 2) / c.s) - z0) / step - .5, j = Math.floor(v), fv = v - j, rj = Math.round(v), ev = v - rj + .5;
+    for (let X = 0; X < pw; X++, o += 4) {
+      const u = ((c.x + (X / q - w / 2) / c.s) - x0) / step - .5, i = Math.floor(u), fu = u - i, k = j * nx + i, ri = Math.round(u), n = rj * nx + ri, cl = cls[n];
+      const w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv; let R, G, B, e;
+      if (!cl) { const s = ((X + Y) / q % 14) < 1.2; R = s ? 205 : 238; G = s ? 202 : 236; B = s ? 190 : 226; px[o] = R; px[o + 1] = G; px[o + 2] = B; px[o + 3] = 255; continue; }
+      const m = wat[k] * w00 + wat[k + 1] * w10 + wat[k + nx] * w01 + wat[k + nx + 1] * w11, b = BLD[cl];
+      if (m > .5) {
+        const a00 = dp[k], a10 = dp[k + 1], a01 = dp[k + nx], a11 = dp[k + nx + 1], g = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11, gx = (a10 - a00) * (1 - fv) + (a11 - a01) * fv, gy = (a01 - a00) * (1 - fu) + (a11 - a10) * fu, gr = Math.hypot(gx, gy) * cp + 1e-4;
+        let t = 0, ln = 0; for (let q2 = 0; q2 < lv.length; q2++) { if (g >= lv[q2]) t++; const d = Math.abs(g - lv[q2]) / gr; if (d < lw) ln = Math.max(ln, 1 - d / lw); }
+        [R, G, B] = T[t]; if (pr[n]) { R = R * .5 + 122; G = G * .5 + 122; B = B * .5 + 118; if (((X + Y) >> 2) % 3 === 0) ln = 0; }
+        if (S.haz) { const a0 = at(Math.floor(x0 + ri * step), Math.floor(z0 + rj * step)), cq = a0 && !pr[n] ? a0[0].clr[a0[1]] : 0, nd = S.ship.draft + S.ship.ukc + (pr[n] ? S.ship.extra : 0); if ((dep[n] && dep[n] < nd) || (cq && (cq === 255 || cq - 1 < S.ship.air))) { const s = ((X + Y) / q % 9) < 2.2 ? .62 : .3; R += (224 - R) * s; G += (60 - G) * s; B += (70 - B) * s; } }
+        ln *= .8; R += (70 - R) * ln; G += (125 - G) * ln; B += (165 - B) * ln;
+      } else { [R, G, B] = LAND[cl] || LAND[1]; if (cl === 9) { R = 170; G = 208; B = 234; } if (pr[n]) { R = 250; G = 246; B = 226; }
+        const p = pa[k] * w00 + pa[k + 1] * w10 + pa[k + nx] * w01 + pa[k + nx + 1] * w11; if (cl === 4 || p > .5) { if (p > .42) [R, G, B] = LAND[4]; else if (cl === 4) [R, G, B] = LAND[1]; } }
+      const mx = (wat[k + 1] - wat[k]) * (1 - fv) + (wat[k + nx + 1] - wat[k + nx]) * fv, my = (wat[k + nx] - wat[k]) * (1 - fu) + (wat[k + nx + 1] - wat[k + 1]) * fu, cd = Math.abs(m - .5) / (Math.hypot(mx, my) * cp + 1e-4);
+      if (cd < 1.1 * q) { e = (1 - cd / (1.1 * q)) * (pr[n] ? .5 : .9); R += (60 - R) * e; G += (72 - G) * e; B += (70 - B) * e; }
+      if (b) { [R, G, B] = b; const eu = u - ri + .5; if (zoomed) { const t = 1.1 * q * cp; if ((eu < t && !BLD[cls[n - 1]]) || (eu > 1 - t && !BLD[cls[n + 1]]) || (ev < t && !BLD[cls[n - nx]]) || (ev > 1 - t && !BLD[cls[n + nx]])) { R *= .45; G *= .45; B *= .45; } } }
+      const t = tr[k] * w00 + tr[k + 1] * w10 + tr[k + nx] * w01 + tr[k + nx + 1] * w11;
+      if (t > .45 && !b) { const c3 = cl === 3 || cls[k] === 3 || cls[k + 1] === 3; e = t < .58 ? .74 : 1; R = (c3 ? 244 : 150) * e; G = (c3 ? 184 : 193) * e; B = (c3 ? 208 : 114) * e; }
+      px[o] = R; px[o + 1] = G; px[o + 2] = B; px[o + 3] = 255;
+    } }
+  const k = document.createElement('canvas'); k.width = pw; k.height = ph; k.getContext('2d').putImageData(im, 0, 0);
+  // soundings: shoalest depth near each point of a steady grid
+  const snd = [], ss = 2 ** Math.round(Math.log2(74 * Math.max(1, S.ls) / c.s)); for (let gz = Math.floor((c.z - h / 2 / c.s) / ss); gz * ss < c.z + h / 2 / c.s; gz++) for (let gx = Math.floor((c.x - w / 2 / c.s) / ss); gx * ss < c.x + w / 2 / c.s; gx++) {
+    const jx = ((gx * 73856093 ^ gz * 19349663) >>> 0) % 97 / 97, jz = ((gx * 83492791 ^ gz * 29765717) >>> 0) % 89 / 89, x = (gx + .2 + jx * .6) * ss, z = (gz + .2 + jz * .6) * ss, i = Math.round((x - x0) / step), j = Math.round((z - z0) / step), r = Math.max(1, Math.round(7 / c.s / step)); if (i < r || j < r || i >= nx - r || j >= nz - r) continue;
+    let d = 999, p = 0; for (let a = -r; a <= r && d; a++) for (let b = -r; b <= r; b++) { const n = (j + a) * nx + i + b; if (!dep[n] || cls[n] !== 14) { d = 0; break; } d = Math.min(d, dep[n]); p = pr[n]; } if (d) snd.push([x, z, d, p]);
+  }
+  return { k, snd, c: { ...c }, w, h };
+}
+
+// ---- symbols
+const TAU = Math.PI * 2, rad = d => d * Math.PI / 180;
+function flare(g, x, y, rot, c, s) { g.save(); g.translate(x, y); g.rotate(rad(rot)); g.beginPath(); g.moveTo(0, -4 * s); g.bezierCurveTo(-5 * s, -15 * s, -5 * s, -20 * s, 0, -21 * s); g.bezierCurveTo(5 * s, -20 * s, 5 * s, -15 * s, 0, -4 * s); g.fillStyle = c; g.fill(); g.restore(); }
+const poly = (g, p, f, st) => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); if (f) { g.fillStyle = f; g.fill(); } if (st) { g.strokeStyle = st; g.lineWidth = .8; g.stroke(); } };
+function symbol(g, m, x, y, s) {             // s = size factor
+  g.save(); g.translate(x, y); g.scale(s, s); const ink = '#1c2226', foot = () => { g.strokeStyle = ink; g.lineWidth = 1; g.beginPath(); g.moveTo(-8, 0); g.lineTo(8, 0); g.stroke(); g.beginPath(); g.arc(0, 0, 2, 0, TAU); g.fillStyle = '#fff'; g.fill(); g.stroke(); }, cone = (yy, up) => poly(g, up ? [[-4, yy], [4, yy], [0, yy - 7]] : [[-4, yy - 7], [4, yy - 7], [0, yy]], ink);
+  const pillar = a => { a.forEach((c, i) => { const t = -18 + i * 17 / a.length, b = t + 17 / a.length, w = q => 1.8 + (q + 18) * .24; poly(g, [[-w(t), t], [w(t), t], [w(b), b], [-w(b), b]], c); }); poly(g, [[-1.8, -18], [1.8, -18], [5.9, -1], [-5.9, -1]], null, ink); };
+  switch (m.k) {
+    case 'light': g.beginPath(); g.arc(0, 0, 2.6, 0, TAU); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = ink; g.lineWidth = 1.3; g.stroke(); break;
+    case 'house': poly(g, [[-3.2, -17], [3.2, -17], [5.5, 2], [-5.5, 2]], sectors(m).length > 1 ? '#fff' : m.col === 'G' ? COL.G : m.col === 'R' ? COL.R : '#fff', ink); poly(g, [[-4.2, -17], [4.2, -17], [4.2, -19], [-4.2, -19]], ink); poly(g, [[-2.6, -19], [2.6, -19], [2.6, -23], [0, -26], [-2.6, -23]], '#fff', ink); break;
+    case 'port': pillar([COL.R]); poly(g, [[-3.5, -27], [3.5, -27], [3.5, -21], [-3.5, -21]], COL.R, ink); foot(); break;
+    case 'stbd': pillar([COL.G]); poly(g, [[-4, -20.5], [4, -20.5], [0, -28]], COL.G, ink); foot(); break;
+    case 'north': pillar([ink, '#f5c400']); cone(-20, 1); cone(-28, 1); foot(); break;
+    case 'south': pillar(['#f5c400', ink]); cone(-20, 0); cone(-28, 0); foot(); break;
+    case 'east': pillar([ink, '#f5c400', ink]); cone(-20, 0); cone(-28, 1); foot(); break;
+    case 'west': pillar(['#f5c400', ink, '#f5c400']); cone(-20, 1); cone(-28, 0); foot(); break;
+    case 'danger': pillar([ink, COL.R, ink]); for (const q of [-22, -28]) { g.beginPath(); g.arc(0, q, 2.7, 0, TAU); g.fillStyle = ink; g.fill(); } foot(); break;
+    case 'safe': pillar([COL.R, '#fff', COL.R]); g.beginPath(); g.arc(0, -23, 3.2, 0, TAU); g.fillStyle = COL.R; g.fill(); foot(); break;
+    case 'special': pillar(['#f5c400']); g.strokeStyle = '#c99b00'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(-3.5, -27); g.lineTo(3.5, -20); g.moveTo(3.5, -27); g.lineTo(-3.5, -20); g.stroke(); foot(); break;
+    case 'anchor': g.strokeStyle = COL.W; g.lineWidth = 1.8; g.beginPath(); g.arc(0, -8, 2, 0, TAU); g.moveTo(0, -6); g.lineTo(0, 8); g.moveTo(-4.5, -3); g.lineTo(4.5, -3); g.moveTo(-7, 2); g.quadraticCurveTo(-5, 8, 0, 8); g.quadraticCurveTo(5, 8, 7, 2); g.stroke(); break;
+    case 'rock': g.strokeStyle = ink; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-5, 0); g.lineTo(5, 0); g.moveTo(0, -5); g.lineTo(0, 5); g.stroke(); g.setLineDash([1.5, 2.2]); g.beginPath(); g.arc(0, 0, 8, 0, TAU); g.stroke(); break;
+    case 'bridge': g.strokeStyle = ink; g.lineWidth = 1.6; g.beginPath(); g.arc(0, 0, 9.5, 0, TAU); g.fillStyle = '#fffdf5e6'; g.fill(); g.stroke(); g.beginPath(); g.moveTo(-3, -5.5); g.lineTo(3, -5.5); g.moveTo(-3, 5.5); g.lineTo(3, 5.5); g.stroke(); break;
+  } g.restore();
+}
+// sectors are stored as text, from seaward: "R 186-280, F W 280-134"
+const RH = { unlit: 'none', lfl: 'LFl', vq: 'VQ', fl: 'Fl', iso: 'Iso', oc: 'Oc', mo: 'Mo', q: 'Q', f: 'F' };
+function part(s) {                           // one comma-separated piece -> fields, or an error text
+  const o = {}; let x = s.trim(), m; const eat = re => (m = x.match(re)) && (x = x.slice(m[0].length).replace(/^[\s.]+/, ''), true);
+  while (x) {
+    if (eat(/^(\d+(?:\.\d+)?)\s*°?\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)\s*°?/i)) o.arc = [+m[1] % 360, +m[2] % 360];
+    else if (eat(/^flare\s*(\d+)\s*°?/i)) o.rot = +m[1] % 360;
+    else if (eat(/^\(?occas\)?/i)) o.occ = true;
+    else if (eat(/^(\d+(?:\.\d+)?)\s*s(?![a-z])/)) o.per = +m[1];
+    else if (eat(/^(\d+(?:\.\d+)?)\s*m(?![a-z])/)) o.h = +m[1];
+    else if (eat(/^(\d+(?:\.\d+)?)\s*M(?![a-z])/)) o.rng = +m[1];
+    else if (!o.ch && eat(/^(unlit|LFl|VQ|Fl|Iso|Oc|Mo|Q|F)(?![a-z])\s*(?:\(\s*([\dA-Z+ ]+?)\s*\))?(\s*\+\s*LFl)?/i)) { o.ch = RH[m[1].toLowerCase()]; if (m[2]) { const g = m[2].replace(/\s/g, '').toUpperCase(); if (o.ch === 'Mo' ? !/^[A-Z]{1,2}$/.test(g) : !/^\d{1,2}(\+\d{1,2})?$/.test(g)) return `(${m[2]}) does not fit ${m[1]}`; o.grp = /^\d+$/.test(g) ? +g : g; } else if (o.ch === 'Mo') o.grp = 'A'; if (m[3]) o.lf = true; }
+    else if (!o.col && eat(/^([WRGY]+)(?![a-z])/i)) o.col = m[1].toUpperCase();
+    else return `"${x.split(/\s/)[0]}" is not understood`;
+  } return o;
+}
+const rhythm = m => (m.ch === 'none' ? 'unlit' : m.ch || 'F') + (m.grp && (m.grp > 1 || typeof m.grp === 'string') ? `(${m.grp})` : '') + (m.lf ? '+LFl' : '');
+const secCache = new Map();
+function sectors(m) {                        // typed from seaward; returned as the directions the light shines: [colour, from, to, own rhythm or null]
+  if (!m.sec) return []; let s = secCache.get(m.sec); if (!s) { s = String(m.sec).split(',').map(part).filter(p => p.arc && p.col).map(p => [p.col[0], (p.arc[0] + 180) % 360, (p.arc[1] + 180) % 360, p.ch || p.per ? { ...(p.ch ? { ch: p.ch, grp: p.grp, lf: p.lf, per: p.per } : { per: p.per }) } : null]); if (secCache.size > 400) secCache.clear(); secCache.set(m.sec, s); } return s;
+}
+const flareTo = m => { if (m.rot !== undefined) return m.rot; const s = sectors(m); if (!s.length) return 45; const w = q => (q[2] - q[1] + 360) % 360, b = s.reduce((a, q) => w(q) > w(a) ? q : a); return (b[1] + w(b) / 2) % 360; };
+const inSec = (b, [, a, z]) => a < z ? b >= a && b < z : b >= a || b < z;
+function desc(m) {                           // standard abbreviation, e.g. Fl(2)R.5s8m4M
+  if (m.ch === 'none') return 'Unlit'; const s = sectors(m), g = new Map(); for (const q of s.length ? s : [[m.col || 'W', 0, 0, null]]) { const e = q[3] ? { ...m, ...q[3] } : m, k = rhythm(e) + '|' + (e.per || ''); if (!g.has(k)) g.set(k, [e, []]); if (!g.get(k)[1].includes(q[0])) g.get(k)[1].push(q[0]); }
+  return [...g.values()].map(([e, c]) => { const a = rhythm(e); return a + (a.endsWith(')') ? '' : '.') + c.sort((a, b) => 'WRGY'.indexOf(a) - 'WRGY'.indexOf(b)).join('') + (e.per ? `.${e.per}s` : ''); }).join(' ') + (m.h ? ` ${m.h}m` : '') + (m.rng ? ` ${m.rng}M` : '') + (m.occ ? ' (occas)' : '');
+}
+const MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..' };
+const plans = new Map();
+function rhythmPlan(m) {                     // { p: period, on: [[start, end], ...] }, or null for a fixed light
+  const key = [m.ch, m.grp, m.per, m.lf].join('|'); if (plans.has(key)) return plans.get(key); let on = [], end = 0, p = m.per; const add = (d, gap) => { on.push([end, end + d]); end += d + gap; }, gs = String(m.grp || 1).split('+').map(Number);
+  if (m.ch === 'Fl' || m.ch === 'Oc') gs.forEach((n, i) => { for (let k = 0; k < n; k++) add(.5, 1.2); if (i < gs.length - 1) end += 1.3; });
+  else if (m.ch === 'LFl') for (let k = 0; k < gs[0]; k++) add(2, 2); else if (m.ch === 'Q' || m.ch === 'VQ') { const u = m.ch === 'Q' ? .5 : .25; for (let k = 0; k < gs[0]; k++) add(u, u); if (m.lf) add(2, 1); if (!m.grp && !p) p = u * 2; }
+  else if (m.ch === 'Iso') { p ||= 4; add(p / 2, p / 2); } else if (m.ch === 'Mo') for (const c of String(m.grp || 'A')) { for (const q of MORSE[c] || '.-') add(q === '-' ? 1.5 : .5, .5); end += 1; } else { plans.set(key, null); return null; }
+  p ||= Math.max({ LFl: 8, Oc: 5, Mo: 6 }[m.ch] || 4, Math.ceil(end + 1.5)); if (end > p) { const k = p / (end + .3); on = on.map(q => [q[0] * k, q[1] * k]); } if (m.ch === 'Oc') { const dark = on; on = []; let a = 0; for (const [s, e] of dark) { if (s > a) on.push([a, s]); a = e; } on.push([a, p]); }
+  const r = { p, on }; if (plans.size > 300) plans.clear(); plans.set(key, r); return r;
+}
+function lit(m, t) { const r = rhythmPlan(m); if (!r) return true; t = (t + (((m.x * 7 + m.z * 3) % 10 + 10) % 10) / 10 * r.p) % r.p; return r.on.some(q => t >= q[0] && t < q[1]); }
+const say = m => { if (m.ch === 'none') return 'No light.'; const w = e => { const n = e.grp, g = n && n !== 1 ? n : '', p = e.per ? ` every ${e.per} s` : ''; return { F: 'steady', Fl: g ? `${g} flashes${p}` : `one flash${p}`, LFl: `${g || 'one'} long flash${g ? 'es' : ''}${p}`, Q: g ? `${g} quick flashes${e.lf ? ' and a long one' : ''}${p}` : 'quick flashes, about one a second', VQ: g ? `${g} very quick flashes${e.lf ? ' and a long one' : ''}${p}` : 'very quick flashes, about two a second', Iso: `equal light and dark${p}`, Oc: `${g || 'one'} short eclipse${g ? 's' : ''}${p}`, Mo: `Morse ${n || 'A'}${p}` }[e.ch || 'F']; }, s = sectors(m); return (s.length ? s.map(q => `${CN[q[0]]} from ${(q[1] + 180) % 360}° to ${(q[2] + 180) % 360}°, ${w(q[3] ? { ...m, ...q[3] } : m)}`).join('; ') : `${CN[m.col] || 'white'}, ${w(m)}`).replace(/^./, c => c.toUpperCase()) + (m.h ? `; ${m.h} m high` : '') + (m.rng ? `; seen ${m.rng} M` : '') + '.'; };
+// labels and symbols follow the size slider; the compass rose, waypoints, wrecks, title block and frame keep theirs
+function halo(g, t, x, y, al, f, c) { g.font = f.replace(/([\d.]+)px/, (_, n) => n * S.ls + 'px'); g.textAlign = al; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#ffffffd9'; g.lineWidth = 3 * Math.max(.7, Math.sqrt(S.ls)); g.strokeText(t, x, y); g.fillStyle = c || '#1c2226'; g.fillText(t, x, y); }
+const F = (n, st = '') => `${st} ${n}px "Source Sans 3",sans-serif`;
+const nice = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map(q => q * p).find(q => q >= v); };
+const arcA = b => rad(b - 90);
+function overlay(g, b, c, w, h) {
+  const X = x => (x + .5 - c.x) * c.s + w / 2, Y = z => (z + .5 - c.z) * c.s + h / 2, B = 26, z1 = Math.max(.72, Math.min(1.5, Math.sqrt(c.s))) * S.ls,   // symbols follow the size slider
+     gs = nice(95 / c.s);
+  if (S.grid) { g.strokeStyle = '#4b626f66'; g.lineWidth = .7; g.beginPath(); for (let x = Math.ceil((c.x - w / 2 / c.s) / gs) * gs; X(x) < w; x += gs) { g.moveTo(X(x), 0); g.lineTo(X(x), h); } for (let z = Math.ceil((c.z - h / 2 / c.s) / gs) * gs; Y(z) < h; z += gs) { g.moveTo(0, Y(z)); g.lineTo(w, Y(z)); } g.stroke(); }
+  const fs = drawFeatures(g, X, Y, c, w, h, z1);
+  if (S.snd) for (const [x, z, d, p] of b.snd) if (!fs.some(q => Math.abs(q[0] - X(x)) < q[2] && Math.abs(q[1] - Y(z)) < q[3]) && !S.marks.some(m => m.k === 'rose' && Math.hypot(X(m.x) - X(x), Y(m.z) - Y(z)) < Math.max(30, (m.len || 90) * c.s) * 1.05) && !S.marks.some(m => Math.abs(X(m.x) - X(x)) < (m.k === 'text' ? 44 : 22) * Math.max(1, S.ls) && Math.abs(Y(m.z) - Y(z)) < 20 * Math.max(1, S.ls))) halo2(g, String(d), X(x), Y(z), p);
+  for (const m of S.marks) if (m.k === 'rose') rose(g, X(m.x), Y(m.z), Math.max(30, (m.len || 90) * c.s));
+  for (const m of S.marks) { const x = X(m.x), y = Y(m.z);
+    if (m.k === 'line') { const l = Math.max(20, (m.len || 80) * c.s), ex = x + l * Math.sin(rad(m.brg || 0)), ey = y - l * Math.cos(rad(m.brg || 0)), a = Math.atan2(ey - y, ex - x); g.strokeStyle = g.fillStyle = '#1c2226'; g.lineWidth = 1.2; g.setLineDash([7, 4]); g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke(); g.setLineDash([]); g.save(); g.translate(ex, ey); g.rotate(a); poly(g, [[0, 0], [-9, 3.5], [-9, -3.5]], '#1c2226'); g.restore(); g.save(); g.translate((x + ex) / 2, (y + ey) / 2); g.rotate(Math.cos(a) < 0 ? a + Math.PI : a); halo(g, (m.name ? m.name + ' ' : '') + String(Math.round(m.brg || 0)).padStart(3, '0') + '°', 0, -3 - 7 * S.ls, 'center', F(14, 'italic')); g.restore(); }
+    for (const q of LIT.has(m.k) ? sectors(m) : []) { const r = Math.max(46, (m.arc || 110) * c.s), sp = (q[2] - q[1] + 360) % 360; g.strokeStyle = '#1c2226aa'; g.lineWidth = 1; g.setLineDash([5, 4]); for (const d of [q[1], q[2]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + r * 1.08 * Math.sin(rad(d)), y - r * 1.08 * Math.cos(rad(d))); g.stroke(); } g.setLineDash([]); g.strokeStyle = ARC[q[0]]; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, arcA(q[1]), arcA(q[1] + sp)); g.stroke(); const mid = q[1] + sp / 2; halo(g, q[3] ? rhythm({ ...m, ...q[3] }) + '.' + q[0] : q[0], x + (r + (q[3] ? 22 : 12)) * Math.sin(rad(mid)), y - (r + 12) * Math.cos(rad(mid)), 'center', F(13, '700')); }
+  }
+  for (const m of S.marks) { const x = X(m.x), y = Y(m.z); if (x < -150 || y < -60 || x > w + 150 || y > h + 60 || m.k === 'rose' || m.k === 'line') continue;
+    if (m.k === 'text') { halo(g, m.name || 'Text', x, y, 'center', F(m.it ? 14 : 15, m.it ? 'italic 600' : '600')); continue; }
+    if (LIT.has(m.k) && m.ch !== 'none') flare(g, x, m.k === 'light' ? y : y - 14 * z1, flareTo(m), COL[sectors(m).length > 1 ? 'W' : m.col] || COL.W, m.k === 'house' ? z1 * 1.15 : z1 * .9);
+    symbol(g, m, x, y, z1);
+    const t = []; if (m.k === 'bridge') t.push([m.name || 'Bridge', '600'], [`(${m.cl ?? '?'}m Cl.)`, '']); else { if (LIT.has(m.k) && m.ch !== 'none' && S.lbl) t.push([desc(m), '600']); if (m.name && m.k !== 'house' || m.name && c.s > 1.4) t.push([m.name, 'italic']); }
+    const sd = m.k === 'bridge' ? 't' : m.side || 'r', dx = { r: 14, l: -14, t: 0, b: 0 }[sd] * z1, up = m.k === 'light' ? 0 : -9 * z1, y0 = sd === 't' ? y - (m.k === 'light' ? 13 : m.k === 'bridge' ? 36 : 34) * z1 - (t.length - 1) * 15 * S.ls - (S.ls - 1) * 7 : sd === 'b' ? y + 14 * z1 + (S.ls - 1) * 7 : y + up - (t.length - 1) * 7 * S.ls;
+    t.forEach(([q, f], i) => halo(g, q, x + dx, y0 + i * 15 * S.ls, sd === 'r' ? 'left' : sd === 'l' ? 'right' : 'center', F(14, f)));
+  }
+  drawCourse(g, X, Y, c, w, h);
+  // title block and frame
+  const ls = [S.t1 || (info.name || 'My world').toUpperCase(), ...S.t2.split('\n')].filter(Boolean), sc = Math.round(1 / (c.s * .0002646) / 100) * 100;
+  if (S.tpos && ls.length) { const all = [...ls, 'SCALE 1:' + sc.toLocaleString('en').replace(/,/g, ' ')], k = Math.min(1, w / 900 + .25); let tw = 0; all.forEach((t, i) => { g.font = F((i ? 13 : 26) * k, i ? '600' : '700'); tw = Math.max(tw, g.measureText(t).width); }); const bw = tw + 32 * k, bh = (52 + (all.length - 1) * 19) * k, bx = S.tpos[1] === 'r' ? w - B - 14 - bw : B + 14, by = S.tpos[0] === 't' ? B + 14 : h - B - 14 - bh; g.fillStyle = '#f7ecc4'; g.fillRect(bx, by, bw, bh); g.strokeStyle = '#1c2226'; g.lineWidth = 1.5; g.strokeRect(bx, by, bw, bh); all.forEach((t, i) => { g.font = F((i ? 13 : 26) * k, i ? '600' : '700'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1c2226'; g.fillText(t, bx + bw / 2, by + (i ? 36 + i * 19 : 26) * k); }); }
+  g.fillStyle = '#fffdf5'; g.fillRect(0, 0, w, B); g.fillRect(0, h - B, w, B); g.fillRect(0, 0, B, h); g.fillRect(w - B, 0, B, h); g.fillStyle = '#1c2226'; const u = gs / 10;
+  for (let i = Math.floor((c.x - w / 2 / c.s) / u); X(i * u) < w; i++) { const a = Math.max(B, X(i * u) - c.s / 2), e = Math.min(w - B, a + u * c.s); if (i & 1 && e > a) { g.fillRect(a, B - 5, e - a, 5); g.fillRect(a, h - B, e - a, 5); } }
+  for (let i = Math.floor((c.z - h / 2 / c.s) / u); Y(i * u) < h; i++) { const a = Math.max(B, Y(i * u) - c.s / 2), e = Math.min(h - B, a + u * c.s); if (i & 1 && e > a) { g.fillRect(B - 5, a, 5, e - a); g.fillRect(w - B, a, 5, e - a); } }
+  g.strokeStyle = '#1c2226'; g.lineWidth = 1; g.strokeRect(B, B, w - 2 * B, h - 2 * B); g.strokeRect(B - 5, B - 5, w - 2 * B + 10, h - 2 * B + 10); g.font = F(12); g.textBaseline = 'middle'; g.textAlign = 'center';
+  for (let x = Math.ceil((c.x - w / 2 / c.s) / gs) * gs; X(x) < w - B; x += gs) if (X(x) > B + 10) { g.fillText(x, X(x), 11); g.fillText(x, X(x), h - 10); }
+  for (let z = Math.ceil((c.z - h / 2 / c.s) / gs) * gs; Y(z) < h - B; z += gs) if (Y(z) > B + 10) for (const q of [11, w - 10]) { g.save(); g.translate(q, Y(z)); g.rotate(-Math.PI / 2); g.fillText(z, 0, 0); g.restore(); }
+}
+// ---- features Minecraft put there itself, in chart notation
+const AUTO = { wreck: 'Shipwrecks (Wk)', ruin: 'Ocean ruins, drowned (Ru)', monument: 'Ocean monuments and guardians', whirl: 'Bubble columns', bed: 'Seabed: S sand, G gravel, Cy clay, M mud, R rock, Co coral, Wd weed', treasure: 'Buried treasure (spoiler)' }, BEDS = ['', 'S', 'G', 'Cy', 'M', 'R', 'Co', 'Wd'];
+let FE = null;
+function features() {
+  if (FE) return FE; const real = [], key = new Set(), hits = (a, b, p) => a.t === b.t && a.b[0] <= b.b[2] + p && b.b[0] <= a.b[2] + p && a.b[1] <= b.b[3] + p && b.b[1] <= a.b[3] + p;
+  for (const r of regions.values()) for (const q of r.str || []) { const k = q.t + q.b; if (key.has(k)) continue; key.add(k); if (q.src === 'save' || q.t === 'whirl') real.push({ ...q }); }
+  const rec = real.filter(q => q.t !== 'whirl');
+  for (const p of pred.values()) for (const q of p.str || []) { const x = (q.b[0] + q.b[2]) >> 1, z = (q.b[1] + q.b[3]) >> 1, a = at(x, z); if (!(a && a[0].cls[a[1]]) && !rec.some(r => hits(r, q, 0))) real.push(q); }
+  for (const q of real) { q.x = (q.b[0] + q.b[2]) / 2; q.z = (q.b[1] + q.b[3]) / 2; q.d = null; if (q.t === 'wreck' && q.src !== 'seed') { let m = 255; for (let z = q.b[1]; z <= q.b[3]; z++) for (let x = q.b[0]; x <= q.b[2]; x++) { const a = at(x, z); if (a && a[0].cls[a[1]]) m = Math.min(m, a[0].dep[a[1]]); } if (m < 255) q.d = m; } }
+  return FE = real;
+}
+const fname = q => ({ wreck: 'Shipwreck', ruin: 'Ocean ruin, drowned likely', monument: 'Ocean monument, guardians', whirl: 'Bubble column at the surface', treasure: 'Buried treasure' })[q.t] + (q.d === 0 ? ', partly above water' : q.d ? `, least depth ${q.d} m` : '') + (q.src === 'seed' ? ' (predicted)' : '');
+function glyph(g, k, x, y, s, d) {
+  g.save(); g.translate(x, y); g.scale(s, s); const V = '#7a2fa0', ink = '#1c2226'; g.lineWidth = 1.3; g.strokeStyle = ink; g.fillStyle = ink; g.lineCap = 'round';
+  if (k === 'wreck') { g.beginPath(); g.ellipse(0, 0, 13, 9, 0, 0, TAU); g.fillStyle = '#8fc4e6cc'; g.fill(); g.setLineDash([1.2, 2.8]); g.stroke(); g.setLineDash([]); if (d) { g.font = F(12, 'italic 600'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink; g.fillText(d, 0, .5); } else { g.beginPath(); g.moveTo(-9, 0); g.lineTo(9, 0); g.moveTo(-5, -3); g.lineTo(-5, 3); g.moveTo(0, -5); g.lineTo(0, 5); g.moveTo(5, -3); g.lineTo(5, 3); g.stroke(); } }
+  if (k === 'ruin') { g.beginPath(); g.arc(0, 0, 10, 0, TAU); g.setLineDash([1.2, 2.8]); g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(-6, 5); g.lineTo(6, 5); g.moveTo(-4, 5); g.lineTo(-4, -4); g.moveTo(0, 5); g.lineTo(0, -1); g.moveTo(4, 5); g.lineTo(4, -5); g.moveTo(2, -5); g.lineTo(6, -5); g.stroke(); }
+  if (k === 'monument') { g.fillStyle = '#ffffffd9'; g.strokeStyle = V; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-9, 8); g.lineTo(9, 8); g.moveTo(-7, 5.5); g.lineTo(-7, -2); g.moveTo(-2.4, 5.5); g.lineTo(-2.4, -2); g.moveTo(2.4, 5.5); g.lineTo(2.4, -2); g.moveTo(7, 5.5); g.lineTo(7, -2); g.moveTo(-9, -3.5); g.lineTo(9, -3.5); g.lineTo(0, -10); g.closePath(); g.stroke(); g.beginPath(); g.arc(0, -5.6, 1.4, 0, TAU); g.fillStyle = V; g.fill(); }
+  if (k === 'whirl') { g.strokeStyle = '#1f6f9c'; g.lineWidth = 1.5; g.fillStyle = '#ffffffb3'; for (const [a, b, r] of [[0, -5.2, 4], [-5, 3.8, 4], [5, 3.8, 4]]) { g.beginPath(); g.arc(a, b, r, 0, TAU); g.fill(); g.stroke(); g.beginPath(); g.arc(a, b, r * .5, Math.PI * 1.05, Math.PI * 1.5); g.stroke(); } }
+  if (k === 'treasure') { g.strokeStyle = '#c62828'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-5, -5); g.lineTo(5, 5); g.moveTo(5, -5); g.lineTo(-5, 5); g.stroke(); }
+  if (k === 'bed') { g.font = F(14, 'italic'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('S Co', 0, 0); }
+  g.restore();
+}
+function drawFeatures(g, X, Y, c, w, h, z1) {
+  const used = [], tiny = c.s < .12; if (tiny) return used;
+  for (const q of features()) { if (!S.feat[q.t] || (q.src === 'seed' && !S.feat.guess)) continue; const x = X(q.x), y = Y(q.z), pad = q.t === 'monument' ? 90 * c.s : 60; if (x < -pad || y < -pad || x > w + pad || y > h + pad) continue; g.globalAlpha = q.src === 'seed' ? .55 : 1; const s = q.t === 'wreck' ? Math.max(.6, z1 / S.ls * .9) : Math.max(.6 * S.ls, z1 * .9);   // wrecks keep their size
+    if (q.t === 'monument') { const r = ((q.b[2] - q.b[0]) / 2 + 50) * c.s; if (r > 16) { g.strokeStyle = '#7a2fa0'; g.lineWidth = 1.6; g.setLineDash([9, 5]); g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke(); g.setLineDash([]); for (let a = 0; a < 24; a++) { const p = a * TAU / 24; g.beginPath(); g.moveTo(x + r * Math.cos(p), y + r * Math.sin(p)); g.lineTo(x + (r - 5) * Math.cos(p), y + (r - 5) * Math.sin(p)); g.stroke(); } } }
+    glyph(g, q.t, x, y, s, q.d); const sub = q.src === 'seed' ? ' PA' : ''; if (c.s > .4 && q.t !== 'treasure' && q.t !== 'whirl') { const [n, col] = { wreck: ['Wk', '#1c2226'], ruin: ['Ru', '#1c2226'], monument: ['Guardians', '#7a2fa0'] }[q.t]; halo(g, n + sub, x + 16 * s, y + (q.t === 'monument' ? 0 : -7 * s), 'left', F(13, 'italic 600'), col); }
+    g.globalAlpha = 1; used.push([x, y, 34 * Math.max(1, S.ls), 20 * Math.max(1, S.ls)]); }
+  if (S.feat.bed && c.s > .3) { const st = 2 ** Math.max(0, Math.round(Math.log2(150 * Math.max(1, S.ls) / 16 / c.s))); for (let j = Math.floor((c.z - h / 2 / c.s) / 16 / st) * st; j * 16 < c.z + h / 2 / c.s; j += st) for (let i = Math.floor((c.x - w / 2 / c.s) / 16 / st) * st; i * 16 < c.x + w / 2 / c.s; i += st) { const a = i + (st >> 1), b = j + (st >> 1), r = regions.get((a >> 5) + ',' + (b >> 5)), k = r && r.bed ? r.bed[(b & 31) * 32 + (a & 31)] : 0; if (!k) continue; const x = X(a * 16 + 8), y = Y(b * 16 + 8); if (used.some(q => Math.abs(q[0] - x) < 34 && Math.abs(q[1] - y) < 20) || S.marks.some(m => m.k !== 'rose' && m.k !== 'line' && Math.abs(X(m.x) - x) < 30 && Math.abs(Y(m.z) - y) < 22)) continue; g.font = F(13 * S.ls, 'italic'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#3d5563'; g.fillText(BEDS[k], x, y); used.push([x, y, 20, 14]); } }
+  return used;
+}
+$('auto').innerHTML = Object.entries(AUTO).map(([k, n]) => `<label><input type="checkbox" id="f_${k}" data-k="${k}"><canvas width="64" height="64"></canvas><span>${n}</span></label>`).join('');
+for (const l of $('auto').children) { const g = l.children[1].getContext('2d'); g.scale(2, 2); glyph(g, l.firstChild.dataset.k, 16, 16, .95, 4); }
+function drawCourse(g, X, Y, c, w, h) {
+  const r = S.route, big = q => q && [X(q[0]), Y(q[1])];
+  if (r) { const p = r.pts; for (const pass of [0, 1]) for (let i = 1; i < p.length; i++) { const L0 = r.legs[i - 1] || {}; g.beginPath(); g.moveTo(X(p[i - 1][0]), Y(p[i - 1][1])); g.lineTo(X(p[i][0]), Y(p[i][1])); g.strokeStyle = pass ? '#c2189a' : '#ffffffcc'; g.lineWidth = pass ? 2.4 : 5; g.setLineDash(pass && L0.pred ? [9, 6] : []); g.stroke(); g.setLineDash([]); }
+    p.forEach((q, i) => { const x = X(q[0]), y = Y(q[1]); if (x < 0 || y < 0 || x > w || y > h) return; g.beginPath(); g.arc(x, y, 9, 0, TAU); g.fillStyle = q[2] && i && i < p.length - 1 ? '#ffd94a' : '#fff'; g.fill(); g.strokeStyle = '#c2189a'; g.lineWidth = 2; g.stroke(); g.font = F(12, '700'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#7d0f63'; g.fillText(i + 1, x, y + .5); });
+    for (let i = 1; i < p.length; i++) { const x = X(p[i - 1][0]), y = Y(p[i - 1][1]), dx = X(p[i][0]) - x, dy = Y(p[i][1]) - y, l = Math.hypot(dx, dy); if (l < 90) continue; let a = Math.atan2(dy, dx); if (Math.abs(a) > Math.PI / 2) a += Math.PI; g.save(); g.translate(x + dx / 2, y + dy / 2); g.rotate(a); halo(g, `${deg(r.legs[i - 1].crs)}  ${r.legs[i - 1].len} m`, 0, -4 - 7 * S.ls, 'center', F(13, '600'), '#7d0f63'); g.restore(); } }
+  else S.stops.forEach((q, i) => { if (!q) return; const [x, y] = big(q); g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fillStyle = '#c2189a'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); halo(g, i ? i === S.stops.length - 1 ? 'To' : 'Stop' : 'From', x + 12, y, 'left', F(14, '700'), '#7d0f63'); });
+}
+const deg = v => String(Math.round(v) % 360).padStart(3, '0') + '°';
+function halo2(g, t, x, y, p) { g.font = F(14 * S.ls, 'italic'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = p ? '#7d8d96' : '#24343d'; g.fillText(t, x, y); }
+function rose(g, x, y, r) {
+  g.save(); g.translate(x, y); g.strokeStyle = g.fillStyle = '#a5127a'; g.lineWidth = 1; for (const q of [r, r * .87, r * .55]) { g.beginPath(); g.arc(0, 0, q, 0, TAU); g.stroke(); }
+  g.beginPath(); for (let d = 0; d < 360; d += r > 70 ? 2 : 10) { const a = rad(d), l = d % 10 ? .035 : d % 30 ? .07 : .11; g.moveTo(r * Math.sin(a), -r * Math.cos(a)); g.lineTo(r * (1 - l) * Math.sin(a), -r * (1 - l) * Math.cos(a)); } for (let d = 0; d < 360; d += 10) { const a = rad(d); g.moveTo(r * .55 * Math.sin(a), -r * .55 * Math.cos(a)); g.lineTo(r * .5 * Math.sin(a), -r * .5 * Math.cos(a)); } g.moveTo(0, r * .45); g.lineTo(0, -r * .45); g.moveTo(-r * .45, 0); g.lineTo(r * .45, 0); g.stroke();
+  if (r > 55) { g.font = F(Math.max(9, Math.min(15, r * .1))); g.textAlign = 'center'; g.textBaseline = 'middle'; for (let d = 0; d < 360; d += 30) { g.save(); g.rotate(rad(d)); g.fillText(String(d).padStart(3, '0'), 0, -r * .78); g.restore(); } }
+  poly(g, [[0, -r * .45], [-r * .05, -r * .3], [r * .05, -r * .3]], '#a5127a'); g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, q = (i & 1 ? .035 : .085) * r; g.lineTo(q * Math.sin(a), -r * 1.12 - q * Math.cos(a)); } g.fill(); g.restore();
+}
+function nightLayer(g, c, w, h, t) {
+  const X = x => (x + .5 - c.x) * c.s + w / 2, Y = z => (z + .5 - c.z) * c.s + h / 2; g.fillStyle = '#060d20cc'; g.fillRect(0, 0, w, h); g.save(); g.globalCompositeOperation = 'lighter';
+  for (const m of S.marks) { if (!LIT.has(m.k) || m.ch === 'none') continue; const x = X(m.x), y = Y(m.z), r = (m.k === 'house' ? 130 : 46) * Math.max(.6, Math.min(1.8, Math.sqrt(c.s))) * (m.rng ? Math.min(1.5, .8 + m.rng / 16) : 1), sc = sectors(m);
+    for (const [cc, a, z, own] of sc.length ? sc : [[m.col || 'W', 0, 360, null]]) { if (!lit(own ? { ...m, ...own } : m, t)) continue; const [R, G, B] = LAMP[cc], gr = g.createRadialGradient(x, y, 0, x, y, sc.length ? Math.max(r, (m.arc || 110) * c.s) : r); gr.addColorStop(0, `rgba(${R},${G},${B},.95)`); gr.addColorStop(.08, `rgba(${R},${G},${B},.6)`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`); g.fillStyle = gr; g.beginPath(); g.moveTo(x, y); const sp = ((z - a) % 360 + 360) % 360 || 360; g.arc(x, y, sc.length ? Math.max(r, (m.arc || 110) * c.s) : r, arcA(a), arcA(a + sp)); g.closePath(); g.fill(); }
+  } g.restore();
+}
+
+// ---- screen
+let B0 = null, q0 = 0, stale = 1, timer = 0, dayPic = null;
+const need = () => { stale = 1; draw(); }, draw = () => { dayPic = null; if (!q0) q0 = requestAnimationFrame(paint); };
+function paint() {
+  q0 = 0; if (!W) return; const g = cv.getContext('2d');
+  if (!dayPic) {
+    if (stale && !timer) timer = setTimeout(() => { timer = 0; stale = 0; B0 = base(cam, W, H, Math.min(D, 1.5)); wantPred(); draw(); }, B0 ? 60 : 0); if (!B0) return;
+    dayPic = document.createElement('canvas'); dayPic.width = W * D; dayPic.height = H * D; const p = dayPic.getContext('2d'); p.setTransform(D, 0, 0, D, 0, 0); p.fillStyle = '#eceadf'; p.fillRect(0, 0, W, H);
+    const k = cam.s / B0.c.s; p.drawImage(B0.k, W / 2 + (B0.c.x - cam.x) * cam.s - B0.w / 2 * k, H / 2 + (B0.c.z - cam.z) * cam.s - B0.h / 2 * k, B0.w * k, B0.h * k); overlay(p, B0, cam, W, H);
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(dayPic, 0, 0); g.setTransform(D, 0, 0, D, 0, 0);
+  if (night) { nightLayer(g, cam, W, H, performance.now() / 1000); if (!q0) q0 = requestAnimationFrame(paint); }
+  const m = S.marks.find(m => m.id === sel); if (m) { g.strokeStyle = '#2577d1'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.arc((m.x + .5 - cam.x) * cam.s + W / 2, (m.z + .5 - cam.z) * cam.s + H / 2, 17 * Math.max(.8, S.ls), 0, TAU); g.stroke(); g.setLineDash([]); }
+}
+function wantPred() {
+  if (!S.pre || !P || cam.s < .06) return; let n = 0;
+  for (let rz = Math.floor((cam.z - H / 2 / cam.s) / 512); rz * 512 < cam.z + H / 2 / cam.s; rz++) for (let rx = Math.floor((cam.x - W / 2 / cam.s) / 512); rx * 512 < cam.x + W / 2 / cam.s; rx++) { const k = rx + ',' + rz; if (pred.has(k) || n++ > 80) continue; const o = {}; pred.set(k, o); run({ op: 'predict', rx, rz, slot: info.large ? 1 : 0, sea: S.sea, ...P }).then(r => { o.dep = r.dep; o.risk = r.risk; o.str = r.str; FE = null; clearTimeout(wantPred.t); wantPred.t = setTimeout(need, 120); }, () => {}); }
+}
+const wx = p => (p - W / 2) / cam.s + cam.x, wz = p => (p - H / 2) / cam.s + cam.z;
+function hover() {
+  const i = $('info'); i.textContent = ''; if (!mouse) return; const x = Math.floor(wx(mouse[0])), z = Math.floor(wz(mouse[1])), a = at(x, z), k = a ? a[0].cls[a[1]] : 0, d = a ? a[0].dep[a[1]] : 0, cl = a ? a[0].clr[a[1]] : 0;
+  const add = (t, b) => { const e = document.createElement(b ? 'b' : 'div'); e.textContent = t; i.append(e); }; add(`X ${x}, Z ${z}` + (d ? ` – ${d} m deep` + (cl === 255 ? ', iced over' : cl ? `, ${cl - 1} m clearance above` : '') : k ? ' – land' : ' – not generated'), 1); if (!k) { const p = pred.get((x >> 9) + ',' + (z >> 9)); if (p && p.dep) { const i = ((z & 511) >> 2) * 128 + ((x & 511) >> 2), d2 = p.dep[i]; add(d2 ? `Predicted: about ${d2} m deep` + (p.risk[i] === 2 ? ', warm ocean, reefs likely' : p.risk[i] === 3 ? ', frozen ocean, ice and icebergs likely' : '') : 'Predicted: land'); } }
+  { const n = features().filter(q => S.feat[q.t] && (q.src !== 'seed' || S.feat.guess) && Math.hypot(q.x - x, q.z - z) * cam.s < 22 * Math.max(1, S.ls)).slice(0, 2); for (const q of n) add(fname(q)); if (d && a[0].bed && S.feat.bed) { const b = a[0].bed[((z & 511) >> 4) * 32 + ((x & 511) >> 4)]; if (b) add('Seabed: ' + ['', 'sand', 'gravel', 'clay', 'mud', 'rock', 'coral', 'weed'][b]); } }
+  if (night && d) { const v = S.marks.filter(m => LIT.has(m.k) && m.ch !== 'none').map(m => { const dx = x - m.x, dz = z - m.z, b = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360, sc = sectors(m), h = sc.length ? sc.find(q => inSec(b, q)) : [m.col]; return { m, r: Math.hypot(dx, dz), b: Math.round((b + 180) % 360), c: h && h[0] }; }).filter(q => q.c).sort((p, q) => p.r - q.r).slice(0, 5); for (const q of v) add(`${q.m.name || KINDS[q.m.k]}, ${desc(q.m)}: ${CN[q.c]}, bearing ${String(q.b).padStart(3, '0')}°, ${Math.round(q.r)} m`); if (v.length) add('Hills and buildings in the way are not considered.'); }
+}
+
+// ---- saving marks
+ const KEY = 'nautical-chart-v2';
+const snapS = () => JSON.stringify(S);
+function changed(record = true) { if (record) { hist.push(changed.last); if (hist.length > 60) hist.shift(); } changed.last = snapS(); try { localStorage.setItem(KEY, changed.last); } catch { } checks(); draw(); }
+const apply = o => { S = { ...DEF(), ...o }; S.ship = { ...DEF().ship, ...o.ship }; S.feat = { ...DEF().feat, ...o.feat }; if (!(o.v >= 3)) { S.feat.whirl = false; for (const m of S.marks || []) if (m && m.k === 'south' && m.ch === 'Q' && +m.grp === 6) m.lf = true; }
+  if (!(o.v >= 4)) for (const m of S.marks || []) if (m && typeof m.sec === 'string') m.sec = m.sec.replace(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(?=\s*(,|$))/g, (_, a, b) => `${(+a + 180) % 360}-${(+b + 180) % 360}`);   // sectors used to be typed as seen from the light
+  S.v = 4; S.ls = Math.max(.5, Math.min(2.5, +S.ls || 1)); if (!Array.isArray(S.stops) || S.stops.length < 2) S.stops = [null, null]; S.stops = S.stops.map(p => p && isFinite(p[0]) && isFinite(p[1]) ? [+p[0], +p[1]] : null); if (!S.route || !Array.isArray(S.route.pts)) S.route = null; if (!Array.isArray(S.marks)) S.marks = []; S.marks = S.marks.filter(m => m && KINDS[m.k] && isFinite(m.x) && isFinite(m.z)); changed.last = snapS(); if (!S.marks.some(m => m.id === sel)) sel = null; form(); fields(); checks(); courseUI(); need(); };
+
+// ---- mark editor
+const RHY = [['F', 'Fixed (F)'], ['Fl', 'Flashing (Fl)'], ['LFl', 'Long flash (LFl)'], ['Q', 'Quick (Q)'], ['VQ', 'Very quick (VQ)'], ['Iso', 'Equal light and dark (Iso)'], ['Oc', 'Occulting (Oc)'], ['Mo', 'Morse (Mo)']], CLR = [['W', 'White'], ['R', 'Red'], ['G', 'Green'], ['Y', 'Yellow']];
+const GRP = { Fl: ['1', '2', '3', '4', '5', '6', '2+1', '3+1'], Oc: ['1', '2', '3', '4', '2+1'], LFl: ['1', '2', '3'], Q: ['', '3', '9', '6L', '6'], VQ: ['', '3', '9', '6L', '6'], Mo: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] };
+const grpOf = o => o.ch === 'Mo' ? String(o.grp || 'A') : o.grp ? o.grp + (o.lf ? 'L' : '') : o.ch === 'Q' || o.ch === 'VQ' ? '' : '1';
+const rowsOf = m => sectors(m).map(q => ({ col: q[0], a: (q[1] + 180) % 360, b: (q[2] + 180) % 360, own: q[3] ? { ch: m.ch, grp: m.grp, lf: m.lf, per: m.per, ...q[3] } : null }));
+function putRows(m, rows) { if (rows.length) { m.sec = rows.map(q => (q.own ? rhythm(q.own) + ' ' : '') + q.col + (q.own && q.own.per ? ` ${q.own.per}s` : '') + ` ${q.a}-${q.b}`).join(', '); m.col = rows[0].col; } else delete m.sec; }
+const sayBoth = m => m.ch === 'none' ? 'No light.' : `${desc(m)}: ${say(m)}`;
+function lightForm(m) {
+  const pickr = (id, l, i, t, o, v) => `<label class="f">${t}<select id="${id}" data-l="${l}" data-i="${i}">${(o.some(q => q[0] === v) ? o : [...o, [v, v]]).map(([a, n]) => `<option value="${esc(a)}"${a === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`, num = (id, l, i, t, v, x = '') => `<label class="f">${t}<input id="${id}" data-l="${l}" data-i="${i}" type="number" step="any" min="0" value="${esc(v)}" ${x}></label>`;
+  const beat = (o, i, p) => { const g = GRP[o.ch], n = { Mo: 'Letter', Oc: 'Eclipses in group', Q: 'Flashes', VQ: 'Flashes' }[o.ch] || 'Flashes in group'; return (g ? pickr(p + 'grp', 'grp', i, n, g.map(q => [q, q === '' ? 'Continuous' : q === '6L' ? '6 and a long one' : q]), grpOf(o)) : '') + ((o.ch || 'F') === 'F' ? '' : num(p + 'per', 'per', i, 'Period (s)', o.per, 'placeholder="auto"')); };
+  const rows = rowsOf(m), can = m.k === 'light' || m.k === 'house' || rows.length, off = m.ch === 'none';
+  return pickr('l_ch', 'ch', -1, 'Rhythm', [...RHY, ['none', 'No light']], m.ch || 'F') + (off ? '' : `<div class="two">${beat(m, -1, 'l_')}${rows.length ? '' : pickr('l_col', 'col', -1, 'Colour', CLR, m.col || 'W')}${num('l_h', 'h', -1, 'Height (m)', m.h)}${num('l_rng', 'rng', -1, 'Range (M)', m.rng)}</div>`
+    + rows.map((q, i) => `<div class="sct"><div class="hd"><i style="background:${ARC[q.col]}"></i>Sector ${i + 1}<button type="button" data-del="${i}" aria-label="Remove sector ${i + 1}">Remove</button></div><div class="three">${pickr(`s${i}col`, 'col', i, 'Colour', CLR, q.col)}${num(`s${i}a`, 'a', i, 'From (°)', q.a, 'max="360"')}${num(`s${i}b`, 'b', i, 'To (°)', q.b, 'max="360"')}</div>${pickr(`s${i}ch`, 'ch', i, 'Rhythm', [['same', 'Same as the light'], ...RHY], q.own ? q.own.ch : 'same')}${q.own ? `<div class="two">${beat(q.own, i, 's' + i)}</div>` : ''}</div>`).join('')
+    + (can ? `<button type="button" id="addsec" style="width:100%;margin-top:8px">${rows.length ? 'Add another sector' : 'Split into sectors'}</button>${rows.length ? '<p class="note">Bearings of the light as seen from your ship, clockwise from north.</p>' : ''}` : ''))
+    + `<p id="lsay" class="note" aria-live="polite" style="font-weight:600">${esc(sayBoth(m))}</p>`
+    + `<details id="d_look"${lookOpen ? ' open' : ''}><summary><span>Symbol and label</span></summary><div class="two">${num('l_rot', 'rot', -1, 'Flare direction (°)', m.rot, 'placeholder="auto"')}<label class="f">Description at<select id="e_side" data-k="side">${[['r', 'Right'], ['l', 'Left'], ['t', 'Above'], ['b', 'Below']].map(([a, n]) => `<option value="${a}"${(m.side || 'r') === a ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${rows.length ? `<label class="f">Sector arc radius<input id="e_arc" data-k="arc" type="number" min="10" max="2000" step="10" value="${esc(m.arc || 110)}"></label>` : ''}</div>${off ? '' : `<label class="chk"><input type="checkbox" id="l_occ" data-l="occ" data-i="-1"${m.occ ? ' checked' : ''}>Occasional light</label>`}</details>`;
+}
+let lookOpen = false;
+function relight(m, focus) { $('lbox').innerHTML = lightForm(m); $('d_look').ontoggle = e => lookOpen = e.target.open; if (focus) $(focus)?.focus(); }
+function lightInput(e) {
+  const el = e.target, l = el.dataset.l, i = +el.dataset.i, m = S.marks.find(m => m.id === sel); if (!m) return; const v = el.value, rows = rowsOf(m), num = v === '' ? undefined : +v; let redraw = false;
+  if (l === 'a' || l === 'b') {              // moving a limit takes the neighbour that shares it along
+    if (num === undefined || !(num >= 0 && num <= 360)) return; const n = num % 360, q = rows[i], old = q[l], next = l === 'b' ? rows[i + 1] : rows[i - 1], o = l === 'b' ? 'a' : 'b'; q[l] = n; let moved = false; if (next && next[o] === old && rows.length > 1) { next[o] = n; moved = true; }
+    if (rows.some(q => q.a === q.b)) { $('lsay').textContent = 'A sector needs two different bearings.'; return; } if (moved) $(`s${l === 'b' ? i + 1 : i - 1}${o}`).value = n; putRows(m, rows);
+  } else {
+    const o = i < 0 ? m : rows[i].own;
+    if (l === 'ch') { redraw = true; if (i >= 0) rows[i].own = v === 'same' ? null : { ch: v }; else { m.ch = v; delete m.grp; delete m.lf; if (v === 'F' || v === 'none') delete m.per; } const w = i < 0 ? m : rows[i].own; if (w && v === 'Mo') w.grp = 'A'; }
+    else if (l === 'grp') { delete o.lf; if (v === '' || v === '1') delete o.grp; else if (v === '6L') { o.grp = 6; o.lf = true; } else o.grp = /^\d+$/.test(v) ? +v : v; }
+    else if (l === 'col') { if (i < 0) m.col = v; else { rows[i].col = v; redraw = true; } }
+    else if (l === 'occ') { if (el.checked) m.occ = true; else delete m.occ; }
+    else { if (num !== undefined && !(num >= 0)) return; const z = l === 'rot' ? num === undefined : !num; if (z) delete o[l]; else o[l] = l === 'rot' ? num % 360 : num; }
+    if (i >= 0) putRows(m, rows);
+  }
+  changed(); if (redraw) relight(m, el.id); else $('lsay').textContent = sayBoth(m);
+}
+function sectorClick(b) {
+  const m = S.marks.find(m => m.id === sel), rows = rowsOf(m); if (b.id === 'addsec') { const z = rows[rows.length - 1], a = z ? z.b : 0; let w = 60; if (z) { const free = (rows[0].a - a + 360) % 360; if (free > 0 && free < 120) w = free; } rows.push({ col: z ? { W: 'R', R: 'G', G: 'W', Y: 'W' }[z.col] : m.col || 'W', a, b: (a + w) % 360, own: null }); } else rows.splice(+b.dataset.del, 1);
+  putRows(m, rows); changed(); relight(m, b.id === 'addsec' ? `s${rows.length - 1}a` : 'addsec');
+}
+const pick = id => { sel = id; form(); draw(); if (id) $('edit').scrollIntoView({ block: 'start' }); };
+function form() {
+  const m = S.marks.find(m => m.id === sel); $('edit').hidden = !m; if (!m) return; $('ename').textContent = KINDS[m.k]; const l = LIT.has(m.k), inp = (k, t, a = '') => `<label class="f">${t}<input id="e_${k}" data-k="${k}" value="${esc(m[k])}" ${a}></label>`, s = (k, t, o) => `<label class="f">${t}<select id="e_${k}" data-k="${k}">${o.map(([v, n]) => `<option value="${v}"${String(m[k] ?? '') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`, N = 'type="number" step="any"';
+  $('eform').innerHTML = `<label class="f">Kind<select id="e_k" data-k="k">${Object.entries(KINDS).map(([v, n]) => `<option value="${v}"${m.k === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label><div class="two">${inp('x', 'X', N)}${inp('z', 'Z', N)}</div>` + (m.k !== 'rose' && m.k !== 'anchor' ? inp('name', m.k === 'text' ? 'Text' : 'Name') : '')
+    + (l ? `<div id="lbox">${lightForm(m)}</div>` : '')
+    + (m.k === 'bridge' ? inp('cl', 'Clearance (m)', N) : '') + (m.k === 'line' ? `<div class="two">${inp('brg', 'Bearing (°)', N)}${inp('len', 'Length (blocks)', N)}</div>` : '') + (m.k === 'rose' ? inp('len', 'Radius (blocks)', N) : ''); if (l) $('d_look').ontoggle = e => lookOpen = e.target.open;
+}
+$('eform').onclick = e => { const b = e.target.closest('button'); if (b && (b.id === 'addsec' || b.dataset.del)) sectorClick(b); };
+$('eform').oninput = e => { if (e.target.dataset.l) return lightInput(e); const k = e.target.dataset.k, m = S.marks.find(m => m.id === sel); if (!k || !m || k === 'k') return; let v = e.target.value; if (e.target.type === 'number') { if (v === '' && (k === 'x' || k === 'z')) return; v = v === '' ? undefined : +v; } if (k === 'arc' && v !== undefined && !(v > 0)) return; if (v === undefined || v === '') delete m[k]; else m[k] = v; changed(); };
+$('eform').onchange = e => { if (e.target.dataset.k !== 'k') return; const m = S.marks.find(m => m.id === sel); m.k = e.target.value; defaults(m); changed(); form(); };
+function defaults(m) { const c = { port: 'R', stbd: 'G', special: 'Y' }[m.k]; if (c) m.col = c; if (LIT.has(m.k)) { m.col ||= 'W'; m.ch ||= { light: 'F', house: 'Fl', north: 'Q', east: 'Q', south: 'Q', west: 'Q', safe: 'Iso', danger: 'Fl' }[m.k] || 'Fl'; if (m.k === 'east') { m.grp ??= 3; m.per ??= 10; } if (m.k === 'south') { m.grp ??= 6; m.lf ??= true; m.per ??= 15; } if (m.k === 'west') { m.grp ??= 9; m.per ??= 15; } if (m.k === 'danger') { m.grp ??= 2; m.per ??= 5; } if (m.k === 'house') m.per ??= 5; } if (m.k === 'line') { m.brg ??= 0; m.len ??= 80; } if (m.k === 'rose') m.len ??= 90; if (m.k === 'bridge') { m.name ||= 'Bridge'; if (m.cl === undefined) { let b = null; for (let a = -3; a <= 3; a++) for (let q = -3; q <= 3; q++) { const o = at(Math.round(m.x) + a, Math.round(m.z) + q), v = o && o[0].clr[o[1]]; if (v) b = b === null ? v - 1 : Math.min(b, v - 1); } if (b !== null) m.cl = b; } } if (m.k === 'text') m.name ||= 'Text'; }
+// copy and paste a mark: each copy lands a little to the lower right of the one before
+let clip = null;
+const copyMark = () => { const m = S.marks.find(m => m.id === sel); if (m) clip = JSON.parse(JSON.stringify(m)); return !!m; };
+function pasteMark() {
+  if (!clip) return false; const d = Math.max(2, Math.round(26 / cam.s)); clip.x += d; clip.z += d; const px = (clip.x - cam.x) * cam.s + W / 2, pz = (clip.z - cam.z) * cam.s + H / 2; if (px < 40 || pz < 40 || px > W - 40 || pz > H - 40) { clip.x = Math.round(cam.x); clip.z = Math.round(cam.z); }
+  while (S.marks.some(m => m.x === clip.x && m.z === clip.z)) { clip.x += d; clip.z += d; } const m = { ...JSON.parse(JSON.stringify(clip)), id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) }; S.marks.push(m); setTool(null); changed(); pick(m.id); return true;
+}
+$('edup').onclick = () => { if (copyMark()) { pasteMark(); tell('Copy placed. Drag it where you want it.'); } };
+$('edel').onclick = () => { S.marks = S.marks.filter(m => m.id !== sel); sel = null; changed(); form(); }; $('edone').onclick = () => pick(null);
+$('undo').onclick = () => { const o = hist.pop(); if (!o) return; apply(JSON.parse(o)); try { localStorage.setItem(KEY, o); } catch { } };
+const tell = s => { const n = $('tnote'); n.textContent = s; n.hidden = false; clearTimeout(tell.t); tell.t = setTimeout(() => n.hidden = true, 7000); };
+const ask = v => { $('sure').hidden = !v; $('tools').hidden = v; if (v) { $('suret').textContent = `Remove ${[S.marks.length === 1 ? 'your 1 mark' : S.marks.length ? 'all ' + S.marks.length + ' marks' : '', S.route ? 'the course' : ''].filter(Boolean).join(' and ') || 'everything'} and reset the title, ship and chart settings? Your world stays open.`; $('sureN').focus(); } else $('clear').focus(); };
+$('clear').onclick = () => ask(true); $('sureN').onclick = () => ask(false); $('sure').onkeydown = e => { if (e.key === 'Escape') ask(false); };
+$('sureY').onclick = () => { hist.push(snapS()); setTool(null); apply({ ...DEF(), sea: S.sea }); changed(false); $('json').value = ''; ask(false); tell('Everything is cleared. Undo brings it back until you close the page.'); };
+$('pal').innerHTML = Object.entries(KINDS).map(([k, n]) => `<button data-k="${k}" aria-pressed="false"><canvas width="56" height="56"></canvas>${n}</button>`).join('');
+for (const b of $('pal').children) { const g = b.firstChild.getContext('2d'), k = b.dataset.k; g.scale(2, 2); if (k === 'light') { flare(g, 10, 20, 45, COL.W, .8); symbol(g, { k }, 10, 20, 1); } else if (k === 'text') { g.fillStyle = '#1c2226'; g.font = F(17, 'italic 600'); g.fillText('Aa', 5, 20); } else if (k === 'line') { g.setLineDash([4, 2]); g.beginPath(); g.moveTo(4, 24); g.lineTo(24, 5); g.stroke(); } else if (k === 'rose') rose(g, 14, 15, 11); else symbol(g, { k, col: 'W' }, 14, ['anchor', 'rock', 'bridge'].includes(k) ? 14 : 25, k === 'bridge' ? 1 : .85); }
+const setTool = t => { tool = t; if (t && picking >= 0) { picking = -1; courseUI(); } for (const b of $('pal').children) b.setAttribute('aria-pressed', b.dataset.k === t); $('palnote').textContent = t ? `Click the chart to place: ${KINDS[t]}.` : 'Choose one, then click the chart. Drag marks to move them, or type exact X and Z.'; cv.style.cursor = t ? 'crosshair' : ''; };
+$('pal').onclick = e => { const b = e.target.closest('button'); if (b) setTool(tool === b.dataset.k ? null : b.dataset.k); };
+
+// ---- course plotter
+const SHIP = [['draft', 'Draft', 1, 60], ['ukc', 'Spare depth under keel', 0, 40], ['len', 'Length', 1, 400], ['beam', 'Beam (width)', 1, 150], ['air', 'Mast height above water', 0, 250], ['gap', 'Distance off dangers', 0, 60], ['extra', 'Extra depth, unexplored', 0, 60]];
+$('ship').innerHTML = SHIP.map(([k, n, a, b]) => `<label class="f">${n}<input id="h_${k}" data-k="${k}" type="number" min="${a}" max="${b}"></label>`).join('');
+let picking = -1;
+function courseUI() {
+  for (const [k] of SHIP) if (document.activeElement !== $('h_' + k)) $('h_' + k).value = S.ship[k]; $('sHaz').checked = S.haz; $('sNew').checked = S.fresh; $('sAvoid').checked = S.avoid; $('shipsum').textContent = `Ship: draft ${S.ship.draft} m, ${S.ship.len} × ${S.ship.beam} m, mast ${S.ship.air} m`; $('sIce').checked = S.ice; for (const k in S.feat) if ($('f_' + k)) $('f_' + k).checked = !!S.feat[k]; const n = S.stops.length;
+  $('stops').innerHTML = S.stops.map((p, i) => `<div class="st"><span>${i ? i === n - 1 ? 'To' : 'Stop' : 'From'}</span><input id="s_x${i}" data-i="${i}" data-a="0" type="number" placeholder="X" aria-label="X" value="${p ? p[0] : ''}"><input id="s_z${i}" data-i="${i}" data-a="1" type="number" placeholder="Z" aria-label="Z" value="${p ? p[1] : ''}"><button data-p="${i}" aria-pressed="${picking === i}">Pick</button></div>` + (i && i < n - 1 ? `<button data-r="${i}" class="link" style="border:0;background:none;min-height:30px;padding:0;text-decoration:underline;font-weight:400;font-size:14px">Remove this stop</button>` : '')).join('');
+  planUI();
+}
+function planUI() {
+  const r = S.route; $('plan').textContent = ''; if (!r) return; const tot = r.legs.reduce((a, l) => a + l.len, 0), least = Math.min(...r.legs.map(l => l.min));
+  $('plan').innerHTML = `<p style="margin:10px 0 0;font-weight:600">${tot.toLocaleString('en')} m, ${r.legs.length} leg${r.legs.length > 1 ? 's' : ''}, least depth ${least} m</p><table><thead><tr><th>To X, Z</th><th>Course</th><th>F3</th><th>Dist.</th><th>Least</th></tr></thead><tbody>${r.legs.map((l, i) => { const q = r.pts[i + 1], tags = [l.pred && 'predicted', l.reef && 'reefs possible', l.ice && 'ice possible', l.brg !== null && l.brg !== undefined && `passes under ${l.brg} m`, q[2] && i < r.legs.length - 1 && 'tight turn here'].filter(Boolean).join(', '); return `<tr${tags ? ' class="w"' : ''}><td><b>${i + 2}</b> ${q[0]}, ${q[1]}${tags ? `<br>${tags}` : ''}</td><td>${deg(l.crs)}</td><td>${l.yaw.toFixed(0)}</td><td>${l.len}</td><td>${l.min}</td></tr>`; }).join('')}</tbody></table><p class="note">Start at ${r.pts[0][0]}, ${r.pts[0][1]}. Course is true, clockwise from north. F3 is the first number on the game's Facing line.</p><div class="row" style="margin-top:8px"><button id="ccopy">Copy sailing orders</button></div>`;
+  $('ccopy').onclick = async () => { const s = `Draft ${S.ship.draft} m, ${tot} m in all\nStart ${r.pts[0][0]}, ${r.pts[0][1]}\n` + r.legs.map((l, i) => `${i + 2}. Steer ${deg(l.crs)} (F3 ${l.yaw.toFixed(0)}) for ${l.len} m to ${r.pts[i + 1][0]}, ${r.pts[i + 1][1]}. Least depth ${l.min} m${l.pred ? ', predicted' : ''}${r.pts[i + 1][2] && i < r.legs.length - 1 ? '. Tight turn' : ''}`).join('\n'); try { await navigator.clipboard.writeText(s); $('ccopy').textContent = 'Copied'; } catch { $('d_text').open = true; $('json').value = s; $('json').focus(); $('json').select(); $('ccopy').textContent = 'Shown below, press Ctrl+C'; } };
+}
+const drop = () => { if (S.route) S.route = null; };
+$('ship').oninput = e => { const k = e.target.dataset.k, d = SHIP.find(q => q[0] === k), v = Math.round(+e.target.value); if (e.target.value === '' || !isFinite(v)) return; S.ship[k] = Math.max(d[2], Math.min(d[3], v)); drop(); changed(); courseUI(); if (S.haz) need(); }; $('ship').onfocusout = courseUI;
+$('sHaz').onchange = () => { S.haz = $('sHaz').checked; changed(); need(); }; $('sNew').onchange = () => { S.fresh = $('sNew').checked; drop(); changed(); courseUI(); };
+$('sIce').onchange = () => { S.ice = $('sIce').checked; drop(); changed(); courseUI(); }; $('sAvoid').onchange = () => { S.avoid = $('sAvoid').checked; drop(); changed(); courseUI(); }; for (const k in DEF().feat) $('f_' + k).onchange = () => { S.feat[k] = $('f_' + k).checked; changed(); };
+$('stops').onchange = e => { const i = +e.target.dataset.i, x = $('s_x' + i).value, z = $('s_z' + i).value; if (x === '' || z === '') { if (S.stops[i] && x === '' && z === '') { S.stops[i] = null; drop(); changed(); planUI(); } return; } S.stops[i] = [Math.round(+x), Math.round(+z)]; drop(); changed(); planUI(); };
+$('stops').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.r) { S.stops.splice(+b.dataset.r, 1); picking = -1; drop(); changed(); courseUI(); return; } const i = +b.dataset.p; setTool(null); picking = picking === i ? -1 : i; cv.style.cursor = picking >= 0 ? 'crosshair' : ''; $('cnote').textContent = picking >= 0 ? 'Click the chart.' : ''; courseUI(); };
+$('addStop').onclick = () => { S.stops.splice(S.stops.length - 1, 0, null); drop(); changed(); courseUI(); }; $('flip').onclick = () => { S.stops.reverse(); const had = S.route; drop(); changed(); courseUI(); if (had) plotCourse(); };
+function pickStop(x, z) { S.stops[picking] = [x, z]; const nx = S.stops.findIndex((p, i) => !p && i > picking); picking = nx; drop(); changed(); cv.style.cursor = picking >= 0 ? 'crosshair' : ''; $('cnote').textContent = picking >= 0 ? 'Now click the next point.' : 'Ready. Press Plot course.'; courseUI(); }
+async function predAll(x0, z0, x1, z1) { const w = []; for (let rz = z0 >> 9; rz <= (z1 - 1) >> 9; rz++) for (let rx = x0 >> 9; rx <= (x1 - 1) >> 9; rx++) { const k = rx + ',' + rz, h = pred.get(k); if (h && h.dep) continue; const o = {}; pred.set(k, o); w.push(run({ op: 'predict', rx, rz, slot: info.large ? 1 : 0, sea: S.sea, ...P }).then(r => { o.dep = r.dep; o.risk = r.risk; o.str = r.str; FE = null; })); } await Promise.all(w); }
+function gridFor(pts, pad, allow) {
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]); let x0 = Math.min(...xs) - pad, z0 = Math.min(...zs) - pad, x1 = Math.max(...xs) + pad, z1 = Math.max(...zs) + pad, g = 1; while ((x1 - x0) / g * (z1 - z0) / g > 4e6) g *= 2;
+  x0 = Math.floor(x0 / g) * g; z0 = Math.floor(z0 / g) * g; const nx = Math.ceil((x1 - x0) / g), nz = Math.ceil((z1 - z0) / g); return { x0, z0, x1: x0 + nx * g, z1: z0 + nz * g, nx, nz, g };
+}
+function fill(b) {                           // each cell keeps the worst case of the blocks inside it
+  const { x0, z0, x1, z1, nx, nz, g } = b, D0 = new Uint8Array(nx * nz).fill(255), A = new Uint8Array(nx * nz).fill(255), K = new Uint8Array(nx * nz);
+  for (let rz = z0 >> 9; rz * 512 < z1; rz++) for (let rx = x0 >> 9; rx * 512 < x1; rx++) { const r = regions.get(rx + ',' + rz), p = pred.get(rx + ',' + rz), X0 = rx * 512, Z0 = rz * 512;
+    for (let z = Math.max(z0, Z0); z < Math.min(z1, Z0 + 512); z++) { const row = Math.floor((z - z0) / g) * nx, oz = (z - Z0) * 512; for (let x = Math.max(x0, X0); x < Math.min(x1, X0 + 512); x++) { const i = row + Math.floor((x - x0) / g), o = oz + x - X0; let d = 0, k = 4;
+      if (r && r.cls[o]) { d = r.dep[o]; k = 0; const q = r.clr[o]; if (q) { const a = q === 255 ? 0 : q - 1; if (a < A[i]) A[i] = a; } } else if (p && p.dep) { const q = ((z - Z0) >> 2) * 128 + ((x - X0) >> 2); d = p.dep[q]; k = p.risk[q]; } if (d < D0[i]) D0[i] = d; if (k > K[i]) K[i] = k; } } }
+  for (const q of features()) { const wr = q.t === 'wreck' && q.src === 'seed', mo = q.t === 'monument' && S.avoid; if (!wr && !mo) continue; const r = mo ? (q.b[2] - q.b[0]) / 2 + 50 : 18; for (let j = Math.max(0, Math.floor((q.z - r - z0) / g)); j < Math.min(nz, Math.ceil((q.z + r - z0) / g)); j++) for (let i = Math.max(0, Math.floor((q.x - r - x0) / g)); i < Math.min(nx, Math.ceil((q.x + r - x0) / g)); i++) if (Math.hypot(x0 + (i + .5) * g - q.x, z0 + (j + .5) * g - q.z) < r) { const n = j * nx + i; if (mo) K[n] = 4; else if (K[n] === 1) K[n] = 2; } }
+  return { ...b, D: D0, A, K };
+}
+let plotNo = 0;
+async function plotCourse() {
+  const note = t => $('cnote').textContent = t, pts = S.stops.filter(Boolean); if (!regions.size) return note('Open a world first.'); if (!S.stops[0] || !S.stops[S.stops.length - 1]) return note('Set both a start and a destination first.');
+  const me = ++plotNo, allow = S.fresh && !!P, span = Math.max(...pts.map(p => Math.max(Math.abs(p[0] - pts[0][0]), Math.abs(p[1] - pts[0][1])))); if (span > 40000) return note('That is too far for one course. Add it in stages of under 40,000 blocks.');
+  $('plot').disabled = true; let r = null, b = null, icy = false; const ship = { ...S.ship };
+  try { for (const [i, pad] of [Math.max(300, span * .35), Math.max(1500, span * 1.1)].entries()) { note(i ? 'No way through nearby. Searching further out…' : 'Searching for a safe course…'); b = gridFor(pts, Math.round(pad), allow); if (allow) await predAll(b.x0, b.z0, b.x1, b.z1); await new Promise(q => setTimeout(q, 20)); const G = fill(b); icy = allow && S.ice && G.K.includes(3); r = await run({ op: 'route', ...G, pts, ship, allow, ice: S.ice, why: i === 1 }); if (me !== plotNo) return; if (!r.fail) break; }
+    if (r.fail) { drop(); changed(); courseUI(); const names = pts.map((_, i) => i ? i === pts.length - 1 ? 'the destination' : 'stop ' + i : 'the start'); note((r.fail === 'point' ? `No water deep and wide enough within 120 blocks of ${names[r.bad]}.` : `No safe course found from ${names[r.leg - 1]} to ${names[r.leg]}.`) + (r.low ? ' Only the mast is in the way: a bridge is too low.' : '') + (r.draft ? ` A draft of ${r.draft} m would get through.` : '') + (!allow ? ' Allowing unexplored water may help.' : '') + (S.avoid && features().some(q => q.t === 'monument') ? ' Monument areas were kept out of bounds.' : '') + (icy ? ' So was frozen ocean, because of icebergs.' : '') + (b.g > 1 ? ` Channels were checked in ${b.g}-block squares, so very narrow ones can be missed. A stop inside the channel helps.` : '')); return; }
+    const p = r.pts.filter((q, i, a) => !i || q[0] !== a[i - 1][0] || q[1] !== a[i - 1][1]); if (p.length < 2) { note('Start and destination are the same place for this ship.'); return; }
+    const legs = p.slice(1).map((q, i) => { const a = p[i], dx = q[0] - a[0], dz = q[1] - a[1], l = Math.hypot(dx, dz), crs = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360; let min = 255, pr = false, reef = false, ice = false, br = null; const hw = ship.beam / 2; for (let s = 0; s <= l; s++) for (let t = -hw; t <= hw; t++) { const x = Math.floor(a[0] + dx * s / l - dz * t / l + .5), z = Math.floor(a[1] + dz * s / l + dx * t / l + .5), o = at(x, z); if (o && o[0].cls[o[1]]) { min = Math.min(min, o[0].dep[o[1]]); const cq = o[0].clr[o[1]]; if (cq) br = br === null ? cq - 1 : Math.min(br, cq - 1); } else { pr = true; const v = pred.get((x >> 9) + ',' + (z >> 9)), n = ((z & 511) >> 2) * 128 + ((x & 511) >> 2); if (v && v.dep) { min = Math.min(min, v.dep[n]); if (v.risk[n] === 2) reef = true; if (v.risk[n] === 3) ice = true; } } } return { len: Math.round(l), crs, yaw: Math.round(crs) === 0 ? 180 : crs - 180, min, pred: pr, reef, ice, brg: br }; });
+    S.route = { pts: p, legs }; changed(); courseUI(); const far = Math.max(...r.snapped); note((legs.some(l => l.pred) ? 'Dashed legs cross unexplored water: treat those depths as a guess and keep a lookout. ' : 'All legs cross surveyed water. ') + (p.some((q, i) => q[2] && i && i < p.length - 1) ? 'Yellow turns are tighter than half the ship\'s length: take them slowly. ' : '') + (far > 4 ? `The course starts or ends up to ${far} m from your points, at the nearest water that fits the ship.` : ''));
+  } catch (e) { note('The course could not be plotted: ' + e.message); } finally { if (me === plotNo) $('plot').disabled = false; }
+}
+$('plot').onclick = plotCourse;
+$('wipe').onclick = () => { plotNo++; $('plot').disabled = false; picking = -1; cv.style.cursor = ''; if (S.route || S.stops.length > 2 || S.stops.some(Boolean)) { S.route = null; S.stops = [null, null]; changed(); } courseUI(); $('cnote').textContent = 'Course cleared. Your ship settings are kept, and Undo brings the course back.'; };
+
+// ---- checks (IALA region A)
+function checks() {
+  const o = [], bu = ['port', 'stbd', 'north', 'east', 'south', 'west', 'danger', 'safe', 'special'];
+  for (const m of S.marks) { const n = m.name || KINDS[m.k], w = { port: 'R', stbd: 'G', special: 'Y' }[m.k]; if (w && m.ch !== 'none' && m.col !== w) o.push([m, `${n}: light should be ${CN[w]}`]);
+    if (['north', 'east', 'south', 'west', 'danger', 'safe'].includes(m.k) && m.ch !== 'none' && m.col !== 'W') o.push([m, `${n}: light should be white`]);
+    if (LIT.has(m.k) && m.sec && sectors(m).length !== m.sec.split(',').filter(q => q.trim()).length) o.push([m, `${n}: a sector could not be read`]);
+    if (bu.includes(m.k)) { const a = at(Math.round(m.x), Math.round(m.z)); if (a && a[0].cls[a[1]] && !a[0].dep[a[1]]) o.push([m, `${n}: sits on land`]); else if (a && a[0].dep[a[1]] === 1) o.push([m, `${n}: only 1 m of water`]); } }
+  for (const [i, a] of S.marks.entries()) for (const b of S.marks.slice(i + 1)) if (LIT.has(a.k) && LIT.has(b.k) && a.ch !== 'F' && a.ch !== 'none' && a.k === 'house' && b.k === 'house' && a.ch === b.ch && a.col === b.col && a.per === b.per && a.grp === b.grp && !a.sec === !b.sec) o.push([b, `${a.name || 'Lighthouse'} and ${b.name || 'Lighthouse'}: same light, hard to tell apart`]);
+  $('chkn').textContent = o.length ? ` (${o.length} to check)` : '';
+  $('checks').innerHTML = o.length ? o.slice(0, 12).map(([m, t]) => `<li><button data-id="${esc(m.id)}">${esc(t)}</button></li>`).join('') : '<li class="note">No problems found with the buoys and lights.</li>';
+}
+$('checks').onclick = e => { const b = e.target.closest('button'); if (!b) return; const m = S.marks.find(m => m.id === b.dataset.id); if (m) { cam.x = m.x; cam.z = m.z; pick(m.id); need(); } };
+
+// ---- opening a world
+async function zipList(file) {
+  const tail = new DataView(await file.slice(Math.max(0, file.size - 65558)).arrayBuffer()); let e = tail.byteLength - 22; while (e >= 0 && tail.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('That file is not a readable .zip.');
+  const n = tail.getUint16(e + 10, true), len = tail.getUint32(e + 12, true), off = tail.getUint32(e + 16, true); if (off === 0xffffffff || n === 0xffff) throw new Error('This .zip is too large to read directly. Unzip it and open the folder.');
+  const d = new DataView(await file.slice(off, off + len).arrayBuffer()), out = [], td = new TextDecoder();
+  for (let p = 0, i = 0; i < n; i++) { const nl = d.getUint16(p + 28, true), path = td.decode(new Uint8Array(d.buffer, p + 46, nl)), m = d.getUint16(p + 10, true), cs = d.getUint32(p + 20, true), lo = d.getUint32(p + 42, true); if (cs) out.push({ path, size: cs, async src() { const h = new DataView(await file.slice(lo, lo + 30).arrayBuffer()), s = lo + 30 + h.getUint16(26, true) + h.getUint16(28, true); if (m !== 0 && m !== 8) throw new Error('This .zip uses an unsupported compression. Unzip it and open the folder.'); return { blob: file.slice(s, s + cs), deflate: m === 8 }; } }); p += 46 + nl + d.getUint16(p + 30, true) + d.getUint16(p + 32, true); }
+  return out;
+}
+const plain = (f, path) => ({ path, size: f.size, src: async () => ({ blob: f, deflate: false }) }); let gen = 0, lastList = null;
+async function openWorld(files) {
+  const my = ++gen, gr = new Map(); lastList = files;
+  for (const f of files) { const p = f.path.replace(/\\/g, '/'), m = p.match(/^(.*?)region\/r\.(-?\d+)\.(-?\d+)\.mca$/); if (!m || !f.size || /(^|\/)DIM-?\d+\//.test(m[1]) || (/(^|\/)dimensions\//.test(m[1]) && !/dimensions\/minecraft\/overworld\/$/.test(m[1]))) continue; if (!gr.has(m[1])) gr.set(m[1], []); gr.get(m[1]).push({ f, rx: +m[2], rz: +m[3] }); }
+  const [root, rs] = [...gr].sort((a, b) => b[1].length - a[1].length)[0] || []; if (!rs) throw new Error('No Overworld region files found. Choose the folder that contains level.dat.');
+  const bs = root.replace(/dimensions\/minecraft\/overworld\/$/, ''), inf = {}; for (const q of ['level.dat', 'data/minecraft/world_gen_settings.dat']) { const f = files.find(f => f.path.replace(/\\/g, '/') === bs + q); if (f) try { const r = await run({ op: 'level', src: await f.src() }); for (const k in r) if (r[k]) inf[k] = r[k]; } catch { } } if (my !== gen) return;
+  info = inf; P = null; if (inf.seed) { const b = BigInt.asUintN(64, BigInt(inf.seed)), v = (inf.ver || '26.4').match(/^(\d+)\.(\d+)(?:\.(\d+))?/) || [0, 26, 4], a = +v[1], y = +v[2], c = +(v[3] || 0), mc = a >= 26 ? (a > 26 ? 36 : Math.min(36, 32 + y)) : y === 21 ? (c >= 11 ? 32 : c >= 9 ? 31 : c >= 6 ? 30 : c === 5 ? 29 : c === 4 ? 28 : c >= 2 ? 27 : 26) : y === 20 ? 25 : y === 19 ? (c >= 3 ? 24 : 23) : 22; P = { mc, lo: Number(b & 0xffffffffn), hi: Number(b >> 32n), key: mc + ':' + b }; }
+  regions = new Map(); pred = new Map(); FE = null; $('empty').hidden = true; let done = 0, bad = 0; rs.sort((a, b) => Math.hypot(a.rx, a.rz) - Math.hypot(b.rx, b.rz)); let seen = false;
+  await Promise.all(rs.map(async o => { try { const r = await run({ op: 'region', src: await o.f.src(), sea: S.sea, rx: o.rx, rz: o.rz }); if (my !== gen) return; bad += r.bad; FE = null; if (r.any) regions.set(o.rx + ',' + o.rz, { rx: o.rx, rz: o.rz, ...r }); } catch { bad++; } if (my !== gen) return; done++; $('prog').style.width = done / rs.length * 100 + '%'; $('status').textContent = `Sounding the sea: ${done} of ${rs.length} region files`; if (!seen && regions.size) { seen = true; fit(); } if (done % 4 === 0) need(); }));
+  if (my !== gen) return; $('prog').style.width = 0; if (!regions.size) throw new Error('The region files hold no finished chunks.'); let n = 0, mx = 0; for (const r of regions.values()) for (const d of r.dep) if (d) { n++; if (d > mx) mx = d; }
+  $('status').textContent = `${inf.name ? inf.name + ': ' : ''}${n.toLocaleString('en')} soundings taken, deepest ${mx} m` + (bad ? `, ${bad} chunks unreadable` : '') + '.'; home(); keep();
+}
+// ---- keep the last world in this browser, so the chart is there next time
+const idb = () => new Promise((ok, no) => { const q = indexedDB.open('craftedseacharts', 1); q.onupgradeneeded = () => q.result.createObjectStore('w'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+async function keep() { try { const d = await idb(), t = d.transaction('w', 'readwrite'); if (regions.size <= 80) t.objectStore('w').put({ v: 3, regions, info, P, sea: S.sea, status: $('status').textContent }, 'last'); else t.objectStore('w').delete('last'); } catch { } }
+async function recall() { try { const d = await idb(), o = await new Promise((ok, no) => { const q = d.transaction('w').objectStore('w').get('last'); q.onsuccess = () => ok(q.result); q.onerror = no; }); if (!o || gen || !o.regions.size) return false; regions = o.regions; FE = null; info = o.info; P = o.P; $('status').textContent = o.status + ' Kept from your last visit.' + (o.v === 3 ? '' : ' Open it again once to chart wrecks, monuments, seabed and sea ice.'); home(); return true; } catch { return false; } }
+function home() {                            // frame the marks if they are in this world, otherwise all of it
+  $('empty').hidden = true; fold('d_world', false); $('t1').placeholder = info.name || 'My world'; const ms = S.marks.filter(m => { const a = at(Math.round(m.x), Math.round(m.z)); return a && a[0].cls[a[1]]; });
+  if (ms.length > 1) { const xs = ms.map(m => m.x), zs = ms.map(m => m.z), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...zs), d = Math.max(...zs); cam = { x: (a + b) / 2, z: (c + d) / 2, s: Math.max(.1, Math.min(2, Math.min((W - 120) / (b - a + 1), (H - 120) / (d - c + 1)))) }; } else fit(); checks(); need();
+}
+const open = p => p.then(openWorld).catch(e => { $('status').textContent = e.message; $('prog').style.width = 0; $('empty').hidden = regions.size > 0; });
+$('pickDir').onclick = () => $('dir').click(); $('pickZip').onclick = () => $('zip').click(); $('pickDir2').onclick = $('pickDir').onclick; $('pickZip2').onclick = $('pickZip').onclick;
+$('dir').onchange = e => { const l = [...e.target.files].map(f => plain(f, f.webkitRelativePath || f.name)); e.target.value = ''; if (l.length) open(Promise.resolve(l)); }; $('zip').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) open(zipList(f)); };
+async function walk(en, pre, out) { if (en.isFile) out.push(plain(await new Promise((a, b) => en.file(a, b)), pre + en.name)); else { const r = en.createReader(); for (;;) { const l = await new Promise((a, b) => r.readEntries(a, b)); if (!l.length) break; for (const c of l) await walk(c, pre + en.name + '/', out); } } return out; }
+addEventListener('dragover', e => { e.preventDefault(); $('drop').hidden = false; }); addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').hidden = true; }); addEventListener('drop', e => { e.preventDefault(); $('drop').hidden = true; const en = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry())[0], f = e.dataTransfer.files[0]; if (en && en.isDirectory) open(walk(en, '', [])); else if (f) open(zipList(f)); });
+
+function fit() {
+  let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const r of regions.values()) for (let z = 0; z < 512; z += 16) for (let x = 0; x < 512; x += 16) if (r.cls[z * 512 + x]) { a = Math.min(a, r.rx * 512 + x); c = Math.max(c, r.rx * 512 + x + 16); b = Math.min(b, r.rz * 512 + z); d = Math.max(d, r.rz * 512 + z + 16); } if (c < a) return;
+  cam = { x: (a + c) / 2, z: (b + d) / 2, s: Math.max(1 / 32, Math.min(4, Math.min((W - 60) / (c - a), (H - 60) / (d - b)))) }; need();
+}
+
+// ---- pointer, keys, controls
+const zoom = (k, px = W / 2, pz = H / 2) => { const x = wx(px), z = wz(pz); cam.s = Math.max(1 / 32, Math.min(10, cam.s * k)); cam.x = x - (px - W / 2) / cam.s; cam.z = z - (pz - H / 2) / cam.s; need(); };
+const hit = (px, pz) => { let b = null, bd = 20 * Math.max(1, S.ls); for (const m of S.marks) { const y = ['port', 'stbd', 'house', 'north', 'south', 'east', 'west', 'danger', 'safe', 'special'].includes(m.k) ? 9 * S.ls : 0, d = Math.hypot((m.x + .5 - cam.x) * cam.s + W / 2 - px, (m.z + .5 - cam.z) * cam.s + H / 2 - y - pz); if (d < bd) { bd = d; b = m; } } return b; };
+const pts = new Map(); let drag = null, moved = 0; const loc = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+// the browser can lose a button release (context menu, leaving the window), so never trust a press that has no button down
+const letGo = () => { if (drag && moved > 5) { sel = drag.m.id; changed(); form(); } drag = null; pts.clear(); };
+addEventListener('blur', letGo); addEventListener('contextmenu', letGo); document.addEventListener('visibilitychange', letGo);
+cv.onpointerdown = e => { if (e.pointerType === 'mouse') { if (e.button) return; letGo(); } const p = mouse = loc(e); pts.set(e.pointerId, p); moved = 0; if (pts.size === 1 && !tool && picking < 0) { const m = hit(...p); drag = m && { m, dx: m.x - wx(p[0]), dz: m.z - wz(p[1]) }; } else drag = null; };
+const inside = e => { const r = cv.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom; };
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !(e.buttons & 1) && pts.size) letGo(); if (!pts.has(e.pointerId) && (e.target !== cv || !inside(e))) { if (mouse && !pts.size) { mouse = null; hover(); } return; } const n = mouse = loc(e), o = pts.get(e.pointerId); if (!o) { hover(); if (!tool && picking < 0) cv.style.cursor = hit(...n) ? 'pointer' : 'grab'; return; }
+  moved += Math.hypot(n[0] - o[0], n[1] - o[1]); if (drag) { if (moved > 5) { drag.m.x = Math.round(wx(n[0]) + drag.dx); drag.m.z = Math.round(wz(n[1]) + drag.dz); draw(); } }
+  else { if (pts.size === 2) { const q = [...pts].find(p => p[0] !== e.pointerId)[1]; zoom(Math.hypot(n[0] - q[0], n[1] - q[1]) / Math.max(20, Math.hypot(o[0] - q[0], o[1] - q[1])), (n[0] + q[0]) / 2, (n[1] + q[1]) / 2); } cam.x -= (n[0] - o[0]) / cam.s / pts.size; cam.z -= (n[1] - o[1]) / cam.s / pts.size; need(); } pts.set(e.pointerId, n); if (!inside(e)) mouse = null; hover(); });
+addEventListener('pointerup', e => { if (!pts.has(e.pointerId)) return; const p = loc(e), one = pts.size === 1; pts.delete(e.pointerId); if (drag && moved > 5) { sel = drag.m.id; drag = null; changed(); form(); return; } if (!one || moved > 5) { drag = null; return; } const x = Math.floor(wx(p[0])), z = Math.floor(wz(p[1])); if (picking >= 0) return pickStop(x, z); if (tool) { const m = { id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), k: tool, x, z }; if (tool === 'light' || tool === 'house') { const a = at(x, z); if (a && a[0].y[a[1]] > S.sea) m.h = a[0].y[a[1]] - S.sea; } defaults(m); S.marks.push(m); setTool(null); changed(); pick(m.id); return; } pick(drag ? drag.m.id : null); drag = null; });
+addEventListener('pointercancel', e => { pts.delete(e.pointerId); drag = null; }); cv.onpointerleave = document.documentElement.onpointerleave = () => { if (!pts.size) { mouse = null; hover(); } };
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-Math.max(-200, Math.min(200, e.deltaY * (e.deltaMode ? 30 : 1))) * .002), ...loc(e)); }, { passive: false });
+cv.onkeydown = e => { const d = 80 / cam.s, k = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key]; if (k) { cam.x += k[0]; cam.z += k[1]; need(); e.preventDefault(); } else if (e.key === '+' || e.key === '=') zoom(1.4); else if (e.key === '-') zoom(1 / 1.4); else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) $('edel').click(); else if (e.key === 'Escape') { picking = -1; courseUI(); setTool(null); pick(null); } };
+addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return; const is = (k, c) => e.key.toLowerCase() === k || (e.code === c && !/^[a-z]$/i.test(e.key));   // also works on Greek and other layouts
+  if (/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
+  if (is('z', 'KeyZ')) { e.preventDefault(); $('undo').click(); }
+  else if (is('c', 'KeyC') && !String(getSelection()) && copyMark()) { e.preventDefault(); tell('Mark copied. Press Ctrl+V to place a copy.'); }
+  else if (is('v', 'KeyV') && pasteMark()) { e.preventDefault(); tell('Copy placed. Drag it where you want it.'); }
+});
+$('zin').onclick = () => zoom(1.5); $('zout').onclick = () => zoom(1 / 1.5); $('fit').onclick = fit; $('go').onsubmit = e => { e.preventDefault(); const x = parseFloat($('gx').value), z = parseFloat($('gz').value); if (isFinite(x) && isFinite(z)) { cam.x = x; cam.z = z; cam.s = Math.max(1, cam.s); need(); } };
+$('night').onclick = () => { night = !night; $('night').setAttribute('aria-pressed', night); $('night').textContent = night ? 'Back to day' : 'Switch to night'; hover(); draw(); };
+$('ls').oninput = () => { S.ls = $('ls').value / 100; $('lsv').textContent = $('ls').value; draw(); }; $('ls').onchange = () => { changed(); need(); };
+const FI = { t1: 't1', t2: 't2', tpos: 'tpos', tint: 'tint', cont: 'cont' }, CH = { sSnd: 'snd', sGrid: 'grid', sLbl: 'lbl', sPre: 'pre' };
+function fields() { for (const k in FI) if (document.activeElement !== $(k)) $(k).value = S[FI[k]]; for (const k in CH) $(k).checked = !!S[CH[k]]; $('sea').value = S.sea; $('ls').value = Math.round(S.ls * 100); $('lsv').textContent = $('ls').value; }
+for (const k in FI) $(k).addEventListener('input', () => { S[FI[k]] = $(k).value; changed(); need(); }); for (const k in CH) $(k).onchange = () => { S[CH[k]] = $(k).checked; changed(); need(); };
+$('sea').onchange = () => { const v = Math.round(+$('sea').value); if (!isFinite(v) || v === S.sea) return; S.sea = v; changed(); if (lastList) open(Promise.resolve(lastList)); };
+$('jcopy').onclick = async () => { $('json').value = JSON.stringify(S.marks, null, 1); try { await navigator.clipboard.writeText($('json').value); $('jcopy').textContent = 'Copied'; } catch { $('json').select(); $('jcopy').textContent = 'Press Ctrl+C'; } setTimeout(() => $('jcopy').textContent = 'Copy', 1800); };
+$('jload').onclick = () => { try { const a = JSON.parse($('json').value); if (!Array.isArray(a)) throw 0; const o = { ...S, marks: a.map((m, i) => ({ ...m, id: String(m.id || 'j' + i), x: +m.x, z: +m.z })) }; hist.push(snapS()); apply(o); changed(false); $('jload').textContent = 'Loaded'; } catch { $('jload').textContent = 'That text is not a list of marks'; } setTimeout(() => $('jload').textContent = 'Replace with this text', 2200); };
+$('save').onclick = async () => { const n = $('savenote'); n.textContent = 'Drawing the sheet…'; try { await new Promise(r => setTimeout(r, 30)); const q = 3, b = base(cam, W, H, q), c = document.createElement('canvas'); c.width = W * q; c.height = H * q; const g = c.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.drawImage(b.k, 0, 0, W, H); overlay(g, b, cam, W, H); const blob = await new Promise(r => c.toBlob(r, 'image/png')); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'nautical-chart.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); n.textContent = 'Saved.'; } catch (e) { n.textContent = 'Not saved: ' + (e && e.message || 'cancelled') + '.'; } };
+
+// ---- folding sections remember how each person left them
+const OPEN = 'nautical-chart-open', folds = [...document.querySelectorAll('#side details[id]')]; let was = {}; try { was = JSON.parse(localStorage.getItem(OPEN)) || {}; } catch { }
+function fold(id, v) { if (!(id in was)) $(id).open = v; }
+for (const d of folds) { if (typeof was[d.id] === 'boolean') d.open = was[d.id]; d.firstElementChild.addEventListener('click', () => { was[d.id] = !d.open; try { localStorage.setItem(OPEN, JSON.stringify(was)); } catch { } }); }
+
+// ---- start
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) S = { ...S, ...o }; } catch { } apply(S);
+new ResizeObserver(() => { const r = $('map').getBoundingClientRect(), f = !W; W = Math.round(r.width); H = Math.round(r.height); D = Math.min(2, devicePixelRatio || 1); cv.width = W * D; cv.height = H * D; B0 = null; if (f) recall().then(ok => { if (!ok && !gen) $('empty').hidden = false; }); need(); }).observe($('map')); document.fonts?.ready.then(() => draw());
+}
+</script>
+</body></html>

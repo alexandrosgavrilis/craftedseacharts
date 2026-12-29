@@ -1,0 +1,49 @@
+CRAFTED SEA CHARTS - CREDITS AND LICENCES
+========================================
+
+Crafted Sea Charts is published by Alexandros Gavrilis
+(github.com/alexandrosgavrilis), who is responsible for it. Its own code is under the MIT License, see LICENSE.
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG
+OR MICROSOFT. No game files or game assets are included.
+
+
+MADE BY
+-------
+Alexandros Gavrilis   Idea, design direction, nautical knowledge and testing
+Claude, by Anthropic  Wrote the code and documentation in conversation with him
+
+
+INCLUDED IN THIS REPOSITORY (full licence texts are in the licenses folder)
+---------------------------------------------------------------------------
+cubiomes, by Cubitect, in the fork maintained by xpple            MIT License
+  https://github.com/Cubitect/cubiomes
+  https://github.com/xpple/cubiomes
+  World generation: biomes, approximate terrain height, structure positions.
+  Compiled into engine.js, unmodified, together with engine/wrap.c.
+
+wasi-libc, with parts of musl and cloudlibc            MIT and BSD licences
+  https://github.com/WebAssembly/wasi-libc
+  The C library linked into engine.js.
+
+Zig                                                               MIT License
+  https://ziglang.org
+  The compiler that built engine.js.
+
+Source Sans 3, by Adobe, packaged by Fontsource     SIL Open Font License 1.1
+  https://github.com/adobe-fonts/source-sans
+  The typeface in the fonts folder.
+
+
+CONSULTED OR USED FOR TESTING (nothing from these is included)
+--------------------------------------------------------------
+Minecraft Wiki, Chunk format      https://minecraft.wiki/w/Chunk_format
+Technical changelog, by misode    https://misode.github.io/changelog
+prismarine-provider-anvil         Sample save files for testing (MIT)
+  https://github.com/PrismarineJS/prismarine-provider-anvil
+IALA Maritime Buoyage System and IHO S-4 / INT 1
+  Conventions that the chart symbols follow. The symbols are redrawn, and some
+  (ocean ruins, monuments, bubble columns) are invented for this tool.
+
+Being listed here does not mean that these projects endorse
+Crafted Sea Charts.
