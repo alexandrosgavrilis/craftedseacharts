@@ -2,6 +2,8 @@
 
 Nautical charts for Minecraft Java worlds, measured from your own save.
 
+Live at: https://alexandrosgavrilis.github.io/craftedseacharts/
+
 > **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
 
 Open a world folder or `.zip` and Crafted Sea Charts measures the real depth of every sea column, then draws a chart with depth tints, contours, soundings, coastline, buildings and bridges.
