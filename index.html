@@ -204,9 +204,12 @@ function sectors(m) {                        // typed from seaward; returned as 
 }
 const flareTo = m => { if (m.rot !== undefined) return m.rot; const s = sectors(m); if (!s.length) return 45; const w = q => (q[2] - q[1] + 360) % 360, b = s.reduce((a, q) => w(q) > w(a) ? q : a); return (b[1] + w(b) / 2) % 360; };
 const inSec = (b, [, a, z]) => a < z ? b >= a && b < z : b >= a || b < z;
+// m.sync: group letter; m.turn: lights with the same turn flash together, different turns one after another; m.irr: no set period
+const timed = m => m.ch !== 'none' && ((m.ch || 'F') !== 'F' || sectors(m).some(q => q[3] && q[3].ch && q[3].ch !== 'F'));
+const mates = s => S.marks.filter(m => LIT.has(m.k) && m.sync === s && timed(m)), turn = m => Math.max(1, Math.round(+m.turn) || 1), turns = s => Math.max(1, ...mates(s).map(turn));
 function desc(m) {                           // standard abbreviation, e.g. Fl(2)R.5s8m4M
   if (m.ch === 'none') return 'Unlit'; const s = sectors(m), g = new Map(); for (const q of s.length ? s : [[m.col || 'W', 0, 0, null]]) { const e = q[3] ? { ...m, ...q[3] } : m, k = rhythm(e) + '|' + (e.per || ''); if (!g.has(k)) g.set(k, [e, []]); if (!g.get(k)[1].includes(q[0])) g.get(k)[1].push(q[0]); }
-  return [...g.values()].map(([e, c]) => { const a = rhythm(e); return a + (a.endsWith(')') ? '' : '.') + c.sort((a, b) => 'WRGY'.indexOf(a) - 'WRGY'.indexOf(b)).join('') + (e.per ? `.${e.per}s` : ''); }).join(' ') + (m.h ? ` ${m.h}m` : '') + (m.rng ? ` ${m.rng}M` : '') + (m.occ ? ' (occas)' : '');
+  return [...g.values()].map(([e, c]) => { const a = rhythm(e); return a + (a.endsWith(')') ? '' : '.') + c.sort((a, b) => 'WRGY'.indexOf(a) - 'WRGY'.indexOf(b)).join('') + (e.per && !m.irr ? `.${e.per}s` : ''); }).join(' ') + (m.h ? ` ${m.h}m` : '') + (m.rng ? ` ${m.rng}M` : '') + (m.occ ? ' (occas)' : '') + (timed(m) ? (m.irr ? ' (irreg)' : '') + (m.sync ? ' (sync)' : '') : '');
 }
 const MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..' };
 const plans = new Map();
@@ -218,8 +221,13 @@ function rhythmPlan(m) {                     // { p: period, on: [[start, end], 
   p ||= Math.max({ LFl: 8, Oc: 5, Mo: 6 }[m.ch] || 4, Math.ceil(end + 1.5)); if (end > p) { const k = p / (end + .3); on = on.map(q => [q[0] * k, q[1] * k]); } if (m.ch === 'Oc') { const dark = on; on = []; let a = 0; for (const [s, e] of dark) { if (s > a) on.push([a, s]); a = e; } on.push([a, p]); }
   const r = { p, on }; if (plans.size > 300) plans.clear(); plans.set(key, r); return r;
 }
-function lit(m, t) { const r = rhythmPlan(m); if (!r) return true; t = (t + (((m.x * 7 + m.z * 3) % 10 + 10) % 10) / 10 * r.p) % r.p; return r.on.some(q => t >= q[0] && t < q[1]); }
-const say = m => { if (m.ch === 'none') return 'No light.'; const w = e => { const n = e.grp, g = n && n !== 1 ? n : '', p = e.per ? ` every ${e.per} s` : ''; return { F: 'steady', Fl: g ? `${g} flashes${p}` : `one flash${p}`, LFl: `${g || 'one'} long flash${g ? 'es' : ''}${p}`, Q: g ? `${g} quick flashes${e.lf ? ' and a long one' : ''}${p}` : 'quick flashes, about one a second', VQ: g ? `${g} very quick flashes${e.lf ? ' and a long one' : ''}${p}` : 'very quick flashes, about two a second', Iso: `equal light and dark${p}`, Oc: `${g || 'one'} short eclipse${g ? 's' : ''}${p}`, Mo: `Morse ${n || 'A'}${p}` }[e.ch || 'F']; }, s = sectors(m); return (s.length ? s.map(q => `${CN[q[0]]} from ${(q[1] + 180) % 360}° to ${(q[2] + 180) % 360}°, ${w(q[3] ? { ...m, ...q[3] } : m)}`).join('; ') : `${CN[m.col] || 'white'}, ${w(m)}`).replace(/^./, c => c.toUpperCase()) + (m.h ? `; ${m.h} m high` : '') + (m.rng ? `; seen ${m.rng} M` : '') + '.'; };
+function lit(m, t) {
+  const r = rhythmPlan(m); if (!r) return true; const p = r.p, own = ((m.x * 7 + m.z * 3) % 10 + 10) % 10, hit = u => r.on.some(q => u >= q[0] && u < q[1]);
+  t += m.sync ? p - (turn(m) - 1) / turns(m.sync) * p : own / 10 * p; if (!m.irr) return hit(t % p);
+  const seed = m.sync ? m.sync.charCodeAt(0) : own + m.x % 97, k = Math.floor(t / p), late = j => { const v = Math.sin(j * 127.1 + seed * 311.7) * 43758.5453; return (v - Math.floor(v)) * .6 * p; }, us = [k, k - 1].map(j => t - j * p - late(j)).filter(u => u >= 0 && u < p);   // every cycle starts late by a different amount
+  return m.ch === 'Oc' ? us.every(hit) : us.some(hit);
+}
+const say = m => { if (m.ch === 'none') return 'No light.'; const w = e => { const n = e.grp, g = n && n !== 1 ? n : '', p = m.irr ? e.per ? `, about every ${e.per} s` : ', at irregular intervals' : e.per ? ` every ${e.per} s` : ''; return { F: 'steady', Fl: g ? `${g} flashes${p}` : `one flash${p}`, LFl: `${g || 'one'} long flash${g ? 'es' : ''}${p}`, Q: g ? `${g} quick flashes${e.lf ? ' and a long one' : ''}${p}` : 'quick flashes, about one a second', VQ: g ? `${g} very quick flashes${e.lf ? ' and a long one' : ''}${p}` : 'very quick flashes, about two a second', Iso: `equal light and dark${p}`, Oc: `${g || 'one'} short eclipse${g ? 's' : ''}${p}`, Mo: `Morse ${n || 'A'}${p}` }[e.ch || 'F']; }, s = sectors(m); return (s.length ? s.map(q => `${CN[q[0]]} from ${(q[1] + 180) % 360}° to ${(q[2] + 180) % 360}°, ${w(q[3] ? { ...m, ...q[3] } : m)}`).join('; ') : `${CN[m.col] || 'white'}, ${w(m)}`).replace(/^./, c => c.toUpperCase()) + (m.h ? `; ${m.h} m high` : '') + (m.rng ? `; seen ${m.rng} M` : '') + (timed(m) ? (m.irr ? '; irregular' : '') + (m.sync ? turns(m.sync) > 1 ? `; turn ${turn(m)} of ${turns(m.sync)} in group ${m.sync}` : `; in step with group ${m.sync}` : '') : '') + '.'; };
 // labels and symbols follow the size slider; the compass rose, waypoints, wrecks, title block and frame keep theirs
 function halo(g, t, x, y, al, f, c) { g.font = f.replace(/([\d.]+)px/, (_, n) => n * S.ls + 'px'); g.textAlign = al; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#ffffffd9'; g.lineWidth = 3 * Math.max(.7, Math.sqrt(S.ls)); g.strokeText(t, x, y); g.fillStyle = c || '#1c2226'; g.fillText(t, x, y); }
 const F = (n, st = '') => `${st} ${n}px "Source Sans 3",sans-serif`;
@@ -353,46 +361,70 @@ function putRows(m, rows) { if (rows.length) { m.sec = rows.map(q => (q.own ? rh
 const sayBoth = m => m.ch === 'none' ? 'No light.' : `${desc(m)}: ${say(m)}`;
 function lightForm(m) {
   const pickr = (id, l, i, t, o, v) => `<label class="f">${t}<select id="${id}" data-l="${l}" data-i="${i}">${(o.some(q => q[0] === v) ? o : [...o, [v, v]]).map(([a, n]) => `<option value="${esc(a)}"${a === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`, num = (id, l, i, t, v, x = '') => `<label class="f">${t}<input id="${id}" data-l="${l}" data-i="${i}" type="number" step="any" min="0" value="${esc(v)}" ${x}></label>`;
-  const beat = (o, i, p) => { const g = GRP[o.ch], n = { Mo: 'Letter', Oc: 'Eclipses in group', Q: 'Flashes', VQ: 'Flashes' }[o.ch] || 'Flashes in group'; return (g ? pickr(p + 'grp', 'grp', i, n, g.map(q => [q, q === '' ? 'Continuous' : q === '6L' ? '6 and a long one' : q]), grpOf(o)) : '') + ((o.ch || 'F') === 'F' ? '' : num(p + 'per', 'per', i, 'Period (s)', o.per, 'placeholder="auto"')); };
+  const beat = (o, i, p) => { const g = GRP[o.ch], n = { Mo: 'Letter', Oc: 'Eclipses in group', Q: 'Flashes', VQ: 'Flashes' }[o.ch] || 'Flashes in group'; return (g ? pickr(p + 'grp', 'grp', i, n, g.map(q => [q, q === '' ? 'Continuous' : q === '6L' ? '6 and a long one' : q]), grpOf(o)) : '') + ((o.ch || 'F') === 'F' ? '' : num(p + 'per', 'per', i, m.irr ? 'Average period (s)' : 'Period (s)', o.per, 'placeholder="auto"')); };
   const rows = rowsOf(m), can = m.k === 'light' || m.k === 'house' || rows.length, off = m.ch === 'none';
   return pickr('l_ch', 'ch', -1, 'Rhythm', [...RHY, ['none', 'No light']], m.ch || 'F') + (off ? '' : `<div class="two">${beat(m, -1, 'l_')}${rows.length ? '' : pickr('l_col', 'col', -1, 'Colour', CLR, m.col || 'W')}${num('l_h', 'h', -1, 'Height (m)', m.h)}${num('l_rng', 'rng', -1, 'Range (M)', m.rng)}</div>`
+    + (timed(m) ? `<div class="two">${pickr('l_sync', 'sync', -1, 'Timed with others', [['', 'No'], ...[...'ABCDEFGH'].map(c => [c, `Group ${c} (sync)`])], m.sync || '')}${m.sync ? num('l_turn', 'turn', -1, 'Turn', turn(m), 'max="20"') : ''}</div>${m.sync ? '<p class="note">Same turn: flash together. Turns 1, 2, 3: flash one after another.</p>' : ''}<label class="chk"><input type="checkbox" id="l_irr" data-l="irr" data-i="-1"${m.irr ? ' checked' : ''}>Irregular timing (irreg)</label>${m.irr ? '<p class="note">The label leaves the period out. The night test uses the average.</p>' : ''}` : '')
     + rows.map((q, i) => `<div class="sct"><div class="hd"><i style="background:${ARC[q.col]}"></i>Sector ${i + 1}<button type="button" data-del="${i}" aria-label="Remove sector ${i + 1}">Remove</button></div><div class="three">${pickr(`s${i}col`, 'col', i, 'Colour', CLR, q.col)}${num(`s${i}a`, 'a', i, 'From (°)', q.a, 'max="360"')}${num(`s${i}b`, 'b', i, 'To (°)', q.b, 'max="360"')}</div>${pickr(`s${i}ch`, 'ch', i, 'Rhythm', [['same', 'Same as the light'], ...RHY], q.own ? q.own.ch : 'same')}${q.own ? `<div class="two">${beat(q.own, i, 's' + i)}</div>` : ''}</div>`).join('')
     + (can ? `<button type="button" id="addsec" style="width:100%;margin-top:8px">${rows.length ? 'Add another sector' : 'Split into sectors'}</button>${rows.length ? '<p class="note">Bearings of the light as seen from your ship, clockwise from north.</p>' : ''}` : ''))
     + `<p id="lsay" class="note" aria-live="polite" style="font-weight:600">${esc(sayBoth(m))}</p>`
     + `<details id="d_look"${lookOpen ? ' open' : ''}><summary><span>Symbol and label</span></summary><div class="two">${num('l_rot', 'rot', -1, 'Flare direction (°)', m.rot, 'placeholder="auto"')}<label class="f">Description at<select id="e_side" data-k="side">${[['r', 'Right'], ['l', 'Left'], ['t', 'Above'], ['b', 'Below']].map(([a, n]) => `<option value="${a}"${(m.side || 'r') === a ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${rows.length ? `<label class="f">Sector arc radius<input id="e_arc" data-k="arc" type="number" min="10" max="2000" step="10" value="${esc(m.arc || 110)}"></label>` : ''}</div>${off ? '' : `<label class="chk"><input type="checkbox" id="l_occ" data-l="occ" data-i="-1"${m.occ ? ' checked' : ''}>Occasional light</label>`}</details>`;
 }
 let lookOpen = false;
-function relight(m, focus) { $('lbox').innerHTML = lightForm(m); $('d_look').ontoggle = e => lookOpen = e.target.open; if (focus) $(focus)?.focus(); }
+function relight(m, focus) { limBase = null; $('lbox').innerHTML = lightForm(m); $('d_look').ontoggle = e => lookOpen = e.target.open; if (focus) $(focus)?.focus(); }
+const span = q => (q.b - q.a + 360) % 360;
+function fitSector(from, i, a, b) {          // give sector i new limits: the others make room, and sectors never overlap. New rows, or the reason why not
+  if (a === b) return 'A sector needs two different bearings.'; const rows = from.map(q => ({ ...q })), q = rows[i], old = { ...q }, w = (b - a + 360) % 360, inOld = n => (n - old.a + 360) % 360 <= span(old); q.a = a; q.b = b;
+  for (const [j, r] of rows.entries()) { if (j === i) continue;
+    if (r.a === old.b && inOld(b) && a === old.a) r.a = b; if (r.b === old.a && inOld(a) && b === old.b) r.b = a;   // a shared limit moves for both
+    const s = (r.a - a + 360) % 360, e = s + span(r), s1 = Math.max(s, w), e1 = Math.min(e, 360), one = e1 - s1 > 1e-6, two = e - 360 - w > 1e-6;
+    if (one && two) return `That lies inside sector ${j + 1}. Shorten sector ${j + 1} first.`; if (!one && !two) return `That covers all of sector ${j + 1}. Move or remove sector ${j + 1} first.`;
+    const at = n => Math.round(((n + a) % 360) * 1000) / 1000 % 360; if (one) { if (s1 !== s) r.a = at(s1); if (e1 !== e) r.b = at(e1); } else r.a = at(w); }
+  return rows;
+}
+const clash = rows => { for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) { const p = rows[i], q = rows[j], d = (q.a - p.a + 360) % 360; if (d < span(p) - 1e-6 || 360 - d < span(q) - 1e-6 || d === 0) return [i + 1, j + 1]; } return null; };
+let limBase = null;                          // the sectors as they were before typing started, so half-typed numbers do no harm
 function lightInput(e) {
   const el = e.target, l = el.dataset.l, i = +el.dataset.i, m = S.marks.find(m => m.id === sel); if (!m) return; const v = el.value, rows = rowsOf(m), num = v === '' ? undefined : +v; let redraw = false;
-  if (l === 'a' || l === 'b') {              // moving a limit takes the neighbour that shares it along
-    if (num === undefined || !(num >= 0 && num <= 360)) return; const n = num % 360, q = rows[i], old = q[l], next = l === 'b' ? rows[i + 1] : rows[i - 1], o = l === 'b' ? 'a' : 'b'; q[l] = n; let moved = false; if (next && next[o] === old && rows.length > 1) { next[o] = n; moved = true; }
-    if (rows.some(q => q.a === q.b)) { $('lsay').textContent = 'A sector needs two different bearings.'; return; } if (moved) $(`s${l === 'b' ? i + 1 : i - 1}${o}`).value = n; putRows(m, rows);
+  if (l === 'a' || l === 'b') {              // both boxes are read, so a sector can be moved in two steps
+    const A = $(`s${i}a`), Z = $(`s${i}b`), show = out => { putRows(m, out); out.forEach((q, j) => { for (const e of ['a', 'b']) { const x = $(`s${j}${e}`); x.style.borderColor = ''; if (j !== i) x.value = q[e]; } }); }, no = s => { show(limBase.rows); changed(); $('lsay').textContent = s; A.style.borderColor = Z.style.borderColor = '#b3261e'; }; if (!limBase || limBase.id !== m.id || limBase.i !== i) limBase = { id: m.id, i, rows };
+    if (A.value === '' || Z.value === '') return; if (![+A.value, +Z.value].every(n => n >= 0 && n <= 360)) return no('Bearings run from 0 to 360.');
+    const out = fitSector(limBase.rows, i, +A.value % 360, +Z.value % 360); if (typeof out === 'string') return no(out); show(out);
   } else {
     const o = i < 0 ? m : rows[i].own;
     if (l === 'ch') { redraw = true; if (i >= 0) rows[i].own = v === 'same' ? null : { ch: v }; else { m.ch = v; delete m.grp; delete m.lf; if (v === 'F' || v === 'none') delete m.per; } const w = i < 0 ? m : rows[i].own; if (w && v === 'Mo') w.grp = 'A'; }
     else if (l === 'grp') { delete o.lf; if (v === '' || v === '1') delete o.grp; else if (v === '6L') { o.grp = 6; o.lf = true; } else o.grp = /^\d+$/.test(v) ? +v : v; }
     else if (l === 'col') { if (i < 0) m.col = v; else { rows[i].col = v; redraw = true; } }
     else if (l === 'occ') { if (el.checked) m.occ = true; else delete m.occ; }
+    else if (l === 'irr') { redraw = true; if (el.checked) m.irr = true; else delete m.irr; }
+    else if (l === 'sync') { redraw = true; delete m.turn; if (v) m.sync = v; else delete m.sync; }
+    else if (l === 'turn') { if (!(num >= 1 && num <= 20)) return; if (Math.round(num) > 1) m.turn = Math.round(num); else delete m.turn; }
     else { if (num !== undefined && !(num >= 0)) return; const z = l === 'rot' ? num === undefined : !num; if (z) delete o[l]; else o[l] = l === 'rot' ? num % 360 : num; }
     if (i >= 0) putRows(m, rows);
   }
   changed(); if (redraw) relight(m, el.id); else $('lsay').textContent = sayBoth(m);
 }
 function sectorClick(b) {
-  const m = S.marks.find(m => m.id === sel), rows = rowsOf(m); if (b.id === 'addsec') { const z = rows[rows.length - 1], a = z ? z.b : 0; let w = 60; if (z) { const free = (rows[0].a - a + 360) % 360; if (free > 0 && free < 120) w = free; } rows.push({ col: z ? { W: 'R', R: 'G', G: 'W', Y: 'W' }[z.col] : m.col || 'W', a, b: (a + w) % 360, own: null }); } else rows.splice(+b.dataset.del, 1);
-  putRows(m, rows); changed(); relight(m, b.id === 'addsec' ? `s${rows.length - 1}a` : 'addsec');
+  const m = S.marks.find(m => m.id === sel), rows = rowsOf(m); let at = rows.length; if (b.id === 'addsec') {
+    const next = (q, end) => { const beside = rows.find(r => r.a === end); return ['W', 'R', 'G'].find(c => c !== q.col && !(beside && beside.col === c)); }, room = q => Math.min(...rows.map(r => (r.a - q.b + 360) % 360).map((d, j) => rows.length === 1 ? 360 - span(q) : d)), z = rows[at - 1];
+    if (!z) rows.push({ col: m.col || 'W', a: 0, b: 60, own: null });
+    else if (clash(rows)) { $('lsay').textContent = `Sectors ${clash(rows).join(' and ')} overlap. Change one of them first.`; return; }
+    else { const g = room(z) > 0 ? z : rows.reduce((p, q) => room(q) > room(p) ? q : p), f = room(g);
+      if (f > 0) { const end = (g.b + (f < 120 ? f : 60)) % 360; rows.push({ col: next(g, end), a: g.b, b: end, own: null }); }
+      else { const q = rows.reduce((p, r) => span(r) > span(p) ? r : p); if (span(q) < 2) { $('lsay').textContent = 'There is no room for another sector.'; return; } const mid = (q.a + Math.round(span(q) / 2)) % 360; at = rows.indexOf(q) + 1; rows.splice(at, 0, { col: next(q, q.b), a: mid, b: q.b, own: null }); q.b = mid; } }   // full circle: halve the widest
+  } else rows.splice(+b.dataset.del, 1);
+  putRows(m, rows); changed(); relight(m, b.id === 'addsec' ? `s${at}a` : 'addsec');
 }
 const pick = id => { sel = id; form(); draw(); if (id) $('edit').scrollIntoView({ block: 'start' }); };
 function form() {
-  const m = S.marks.find(m => m.id === sel); $('edit').hidden = !m; if (!m) return; $('ename').textContent = KINDS[m.k]; const l = LIT.has(m.k), inp = (k, t, a = '') => `<label class="f">${t}<input id="e_${k}" data-k="${k}" value="${esc(m[k])}" ${a}></label>`, s = (k, t, o) => `<label class="f">${t}<select id="e_${k}" data-k="${k}">${o.map(([v, n]) => `<option value="${v}"${String(m[k] ?? '') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`, N = 'type="number" step="any"';
+  limBase = null; const m = S.marks.find(m => m.id === sel); $('edit').hidden = !m; if (!m) return; $('ename').textContent = KINDS[m.k]; const l = LIT.has(m.k), inp = (k, t, a = '') => `<label class="f">${t}<input id="e_${k}" data-k="${k}" value="${esc(m[k])}" ${a}></label>`, s = (k, t, o) => `<label class="f">${t}<select id="e_${k}" data-k="${k}">${o.map(([v, n]) => `<option value="${v}"${String(m[k] ?? '') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`, N = 'type="number" step="any"';
   $('eform').innerHTML = `<label class="f">Kind<select id="e_k" data-k="k">${Object.entries(KINDS).map(([v, n]) => `<option value="${v}"${m.k === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label><div class="two">${inp('x', 'X', N)}${inp('z', 'Z', N)}</div>` + (m.k !== 'rose' && m.k !== 'anchor' ? inp('name', m.k === 'text' ? 'Text' : 'Name') : '')
     + (l ? `<div id="lbox">${lightForm(m)}</div>` : '')
     + (m.k === 'bridge' ? inp('cl', 'Clearance (m)', N) : '') + (m.k === 'line' ? `<div class="two">${inp('brg', 'Bearing (°)', N)}${inp('len', 'Length (blocks)', N)}</div>` : '') + (m.k === 'rose' ? inp('len', 'Radius (blocks)', N) : ''); if (l) $('d_look').ontoggle = e => lookOpen = e.target.open;
 }
 $('eform').onclick = e => { const b = e.target.closest('button'); if (b && (b.id === 'addsec' || b.dataset.del)) sectorClick(b); };
 $('eform').oninput = e => { if (e.target.dataset.l) return lightInput(e); const k = e.target.dataset.k, m = S.marks.find(m => m.id === sel); if (!k || !m || k === 'k') return; let v = e.target.value; if (e.target.type === 'number') { if (v === '' && (k === 'x' || k === 'z')) return; v = v === '' ? undefined : +v; } if (k === 'arc' && v !== undefined && !(v > 0)) return; if (v === undefined || v === '') delete m[k]; else m[k] = v; changed(); };
-$('eform').onchange = e => { if (e.target.dataset.k !== 'k') return; const m = S.marks.find(m => m.id === sel); m.k = e.target.value; defaults(m); changed(); form(); };
+$('eform').onchange = e => { if (!/^[ab]$/.test(e.target.dataset.l) || e.target.style.borderColor === '') limBase = null; if (e.target.dataset.k !== 'k') return; const m = S.marks.find(m => m.id === sel); m.k = e.target.value; defaults(m); changed(); form(); };
 function defaults(m) { const c = { port: 'R', stbd: 'G', special: 'Y' }[m.k]; if (c) m.col = c; if (LIT.has(m.k)) { m.col ||= 'W'; m.ch ||= { light: 'F', house: 'Fl', north: 'Q', east: 'Q', south: 'Q', west: 'Q', safe: 'Iso', danger: 'Fl' }[m.k] || 'Fl'; if (m.k === 'east') { m.grp ??= 3; m.per ??= 10; } if (m.k === 'south') { m.grp ??= 6; m.lf ??= true; m.per ??= 15; } if (m.k === 'west') { m.grp ??= 9; m.per ??= 15; } if (m.k === 'danger') { m.grp ??= 2; m.per ??= 5; } if (m.k === 'house') m.per ??= 5; } if (m.k === 'line') { m.brg ??= 0; m.len ??= 80; } if (m.k === 'rose') m.len ??= 90; if (m.k === 'bridge') { m.name ||= 'Bridge'; if (m.cl === undefined) { let b = null; for (let a = -3; a <= 3; a++) for (let q = -3; q <= 3; q++) { const o = at(Math.round(m.x) + a, Math.round(m.z) + q), v = o && o[0].clr[o[1]]; if (v) b = b === null ? v - 1 : Math.min(b, v - 1); } if (b !== null) m.cl = b; } } if (m.k === 'text') m.name ||= 'Text'; }
 // copy and paste a mark: each copy lands a little to the lower right of the one before
 let clip = null;
@@ -469,8 +501,10 @@ function checks() {
   for (const m of S.marks) { const n = m.name || KINDS[m.k], w = { port: 'R', stbd: 'G', special: 'Y' }[m.k]; if (w && m.ch !== 'none' && m.col !== w) o.push([m, `${n}: light should be ${CN[w]}`]);
     if (['north', 'east', 'south', 'west', 'danger', 'safe'].includes(m.k) && m.ch !== 'none' && m.col !== 'W') o.push([m, `${n}: light should be white`]);
     if (LIT.has(m.k) && m.sec && sectors(m).length !== m.sec.split(',').filter(q => q.trim()).length) o.push([m, `${n}: a sector could not be read`]);
+    const cl = LIT.has(m.k) && m.sec && clash(rowsOf(m)); if (cl) o.push([m, `${n}: sectors ${cl.join(' and ')} overlap`]);
     if (bu.includes(m.k)) { const a = at(Math.round(m.x), Math.round(m.z)); if (a && a[0].cls[a[1]] && !a[0].dep[a[1]]) o.push([m, `${n}: sits on land`]); else if (a && a[0].dep[a[1]] === 1) o.push([m, `${n}: only 1 m of water`]); } }
   for (const [i, a] of S.marks.entries()) for (const b of S.marks.slice(i + 1)) if (LIT.has(a.k) && LIT.has(b.k) && a.ch !== 'F' && a.ch !== 'none' && a.k === 'house' && b.k === 'house' && a.ch === b.ch && a.col === b.col && a.per === b.per && a.grp === b.grp && !a.sec === !b.sec) o.push([b, `${a.name || 'Lighthouse'} and ${b.name || 'Lighthouse'}: same light, hard to tell apart`]);
+  for (const s of new Set(S.marks.filter(m => LIT.has(m.k) && m.sync && timed(m)).map(m => m.sync))) { const g = mates(s), per = m => { const r = rhythmPlan(m); return r ? r.p : 0; }; if (g.length < 2) o.push([g[0], `${g[0].name || KINDS[g[0].k]}: the only light in group ${s}`]); const odd = g.find(m => per(m) !== per(g[0]) || !m.irr !== !g[0].irr); if (odd) o.push([odd, `${odd.name || KINDS[odd.k]}: timing differs from the rest of group ${s}, so they drift apart`]); }
   $('chkn').textContent = o.length ? ` (${o.length} to check)` : '';
   $('checks').innerHTML = o.length ? o.slice(0, 12).map(([m, t]) => `<li><button data-id="${esc(m.id)}">${esc(t)}</button></li>`).join('') : '<li class="note">No problems found with the buoys and lights.</li>';
 }
