@@ -130,7 +130,7 @@ async function predict(m) {                  // seabed the seed would generate, 
 }
 // ---- course plotting: A* over a grid of cells, each holding the shallowest depth and lowest clearance inside it
 // kind: 0 surveyed, 1 predicted, 2 predicted with reef risk, 3 predicted with iceberg risk, 4 unknown
-function plan(m, ship) {
+function plan(m, ship, quick) {
   const { D, A, K, nx, nz, g } = m, N = nx * nz, need = ship.draft + ship.ukc, dist = new Float32Array(N), big = 1e6;
   const ok = i => { const k = K[i]; return k === 0 ? D[i] >= need && A[i] >= Math.max(1, ship.air) : m.allow && (k < 3 || k === 3 && !m.ice) && D[i] >= need + ship.extra + (k === 2 ? 6 : 0); };
   for (let i = 0; i < N; i++) dist[i] = ok(i) ? big : 0;
@@ -140,6 +140,30 @@ function plan(m, ship) {
   const side = ship.beam / 2 + ship.gap, turn = Math.max(ship.beam, ship.len) / 2 + ship.gap, free = i => dist[i] >= side;
   const snap = ([x, z]) => { const cx = Math.floor((x - m.x0) / g), cz = Math.floor((z - m.z0) / g), R = Math.ceil(120 / g); let b = -1, bd = 1e9; for (let r = 0; r <= R && bd > (r - 1) * (r - 1); r++) for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c += Math.abs(a) === r ? 1 : 2 * r || 1) { const X = cx + a, Z = cz + c; if (X < 0 || Z < 0 || X >= nx || Z >= nz) continue; const i = Z * nx + X, d = a * a + c * c; if (d < bd && free(i)) { bd = d; b = i; } } return b; };
   const at = m.pts.map(snap), bad = at.indexOf(-1); if (bad >= 0) return { fail: 'point', bad };
+  // turn the searched cells into legs a ship can steer. Every leg keeps the full distance off dangers; within that, a turn
+  // costs as much as two ship's lengths of extra distance, and legs shorter than four lengths cost more the shorter they are
+  const turnC = Math.max(40, 2 * ship.len), minLeg = Math.min(400, Math.max(40, 4 * ship.len));
+  const leg = (i, j) => {
+    const ax = i % nx, az = i / nx | 0, dx = j % nx - ax, dz = (j / nx | 0) - az, len = Math.hypot(dx, dz) * g, n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) * 1.5); if (!n) return Infinity; let c = 0; const near = Math.abs(dx) < 2 && Math.abs(dz) < 2;
+    for (let q = 0; q <= n; q++) { const k = Math.round(az + dz * q / n) * nx + Math.round(ax + dx * q / n), d = dist[k]; if (d < side && !near) return Infinity; c += 1 + (d < turn ? 5 * (turn - d) / turn : 0) + (K[k] ? .5 : 0); }
+    return c / (n + 1) * len + Math.max(0, minLeg - len);
+  };
+  const bend = (i, j, k) => { const a = Math.atan2((j / nx | 0) - (i / nx | 0), j % nx - i % nx), b = Math.atan2((k / nx | 0) - (j / nx | 0), k % nx - j % nx), d = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))); return turnC * (.7 + d / 1.6 + (dist[j] < ship.len / 2 ? 1 : 0)); };
+  function tidy(p) {
+    if (p.length < 3) return p; const pick = [0], gap = Math.max(1, Math.ceil(p.length / 180)), add = (a, b) => { if (b - a > 1 && leg(p[a], p[b]) === Infinity) { const c = (a + b) >> 1; add(a, c); add(c, b); } else pick.push(b); };
+    for (let q = 0; q < p.length - 1; q += gap) add(q, Math.min(p.length - 1, q + gap));
+    const C = pick.map(q => p[q]), n = C.length, best = new Float64Array(n).fill(Infinity), prev = new Int32Array(n); best[0] = 0;
+    for (let b = 1; b < n; b++) for (let a = b - 1; a >= 0; a--) { const base = best[a] + turnC; if (base >= best[b]) continue; const c = base + leg(C[a], C[b]); if (c < best[b]) { best[b] = c; prev[b] = a; } }
+    let w = []; for (let i = n - 1; i > 0; i = prev[i]) w.push(C[i]); w.push(C[0]); w.reverse();
+    // then nudge the turning points, and drop those that are not worth a turn
+    const local = (k, j) => { const a = w[k - 1], b = w[k + 1]; return leg(a, j) + leg(j, b) + bend(a, j, b) + (k > 1 ? bend(w[k - 2], a, j) : 0) + (k < w.length - 2 ? bend(j, b, w[k + 2]) : 0); };
+    for (let round = 0; round < 4; round++) { let moved = false;
+      for (let st = Math.max(1, Math.round(64 / g)); st >= 1; st >>= 1) for (let k = 1; k < w.length - 1; k++) { let now = local(k, w[k]), to = w[k]; const x = to % nx, z = to / nx | 0;
+        for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const X = x + u * st, Z = z + v * st; if (!u && !v || X < 0 || Z < 0 || X >= nx || Z >= nz) continue; const j = Z * nx + X; if (!free(j) || j === w[k - 1] || j === w[k + 1]) continue; const c = local(k, j); if (c < now - .01) { now = c; to = j; } } if (to !== w[k]) { w[k] = to; moved = true; } }
+      for (let k = 1; k < w.length - 1; k++) { const a = w[k - 1], b = w[k + 1]; if (a === b) continue; const less = leg(a, b) + (k > 1 ? bend(w[k - 2], a, b) : 0) + (k < w.length - 2 ? bend(a, b, w[k + 2]) : 0); if (less <= local(k, w[k])) { w.splice(k, 1); k--; moved = true; } }
+      if (!moved) break; }
+    return w;
+  }
   const cost = new Float32Array(N), from = new Int32Array(N), all = []; let looked = 0;
   for (let l = 1; l < at.length; l++) {
     const s = at[l - 1], t = at[l], tx = t % nx, tz = t / nx | 0, hf = [], hi = [], H = i => { const a = Math.abs(i % nx - tx), b = Math.abs((i / nx | 0) - tz); return Math.max(a, b) + (q2 - 1) * Math.min(a, b); };
@@ -151,17 +175,16 @@ function plan(m, ship) {
         const c = cost[i] + (a && b ? q2 : 1) * (1 + (dist[n] < turn ? 5 * (turn - dist[n]) / turn : 0) + (K[n] ? .5 : 0)); if (c < cost[n]) { cost[n] = c; from[n] = i; push(c + H(n), n); } } }
     if (!hit) return { fail: 'blocked', leg: l };
     const p = []; for (let i = t; i >= 0; i = from[i]) p.push(i); p.reverse();
-    // pull the string tight: longest straight legs that stay as clear of danger as the searched path did
-    const see = (a, b) => { let mn = turn, kn = 0; for (let q = a; q <= b; q++) { if (dist[p[q]] < mn) mn = dist[p[q]]; if (K[p[q]]) kn = 1; } const ax = p[a] % nx, az = p[a] / nx | 0, bx = p[b] % nx, bz = p[b] / nx | 0, n = Math.ceil(Math.hypot(bx - ax, bz - az) * 1.5) || 1; for (let q = 0; q <= n; q++) { const i = Math.round(az + (bz - az) * q / n) * nx + Math.round(ax + (bx - ax) * q / n); if (dist[i] < Math.max(side, mn - .75 * g) || (K[i] && !kn)) return false; } return true; };
-    const pull = () => { const out = [p[0]]; for (let a = 0; a < p.length - 1;) { let b = a + 1; for (let st = Math.max(1, (p.length - 1 - a) >> 3), q = a + 1; q < p.length; q += Math.max(1, Math.min(st, 8))) if (see(a, q)) b = q; else if (q > b + 160) break; if (see(a, p.length - 1)) b = p.length - 1; out.push(p[b]); a = b; } return out; }, sum = q => q.reduce((a, i, k) => a + (k ? Math.hypot(i % nx - q[k - 1] % nx, (i / nx | 0) - (q[k - 1] / nx | 0)) + 12 / g : 0), 0); const fw = pull(); p.reverse(); const bw = pull().reverse(), out = sum(bw) < sum(fw) ? bw : fw;
+    if (quick) { all.push([0, 0]); continue; }
+    const out = tidy(p);
     all.push(...(l > 1 ? out.slice(1) : out).map((i, k, r) => [m.x0 + (i % nx) * g + (g >> 1), m.z0 + (i / nx | 0) * g + (g >> 1), dist[i] < ship.len / 2 ? 1 : 0, k === r.length - 1 ? 1 : 0]));
   }
   return { pts: all, looked, snapped: at.map((i, k) => Math.round(Math.hypot(m.x0 + (i % nx + .5) * g - m.pts[k][0], m.z0 + ((i / nx | 0) + .5) * g - m.pts[k][1]))) };
 }
 function route(m) {
   const r = plan(m, m.ship); if (!r.fail || !m.why) return [r];
-  if (m.ship.air > 1 && !plan(m, { ...m.ship, air: 1 }).fail) r.low = true;          // only the mast is in the way
-  let a = 1, b = m.ship.draft - 1; while (a <= b) { const c = (a + b) >> 1; if (plan(m, { ...m.ship, draft: c }).fail) b = c - 1; else { r.draft = c; a = c + 1; } }
+  if (m.ship.air > 1 && !plan(m, { ...m.ship, air: 1 }, true).fail) r.low = true;          // only the mast is in the way
+  let a = 1, b = m.ship.draft - 1; while (a <= b) { const c = (a + b) >> 1; if (plan(m, { ...m.ship, draft: c }, true).fail) b = c - 1; else { r.draft = c; a = c + 1; } }
   return [r];
 }
 const OPS = { region, level, predict, route };
